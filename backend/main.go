@@ -22,8 +22,12 @@ func main(){
 	api := server.Group("/api")
 	{
 		api.GET("/v1/notes", controllers.GetNotes)
+		api.GET("/v1/deleted-notes", controllers.GetDeletedNotes)
 		api.POST("/v1/notes", controllers.CreateNote)
-		api.PATCH("/v1/notes/:id/trash", controllers.MoveToTrash)
+		api.PUT("/v1/notes/:id", controllers.UpdateNote)
+		api.PATCH("/v1/notes/:id/trash", controllers.TrashNote)
+		api.PATCH("/v1/notes/:id/fav", controllers.FavNote)
+		api.DELETE("/v1/notes/:id/delete", controllers.DeleteNote)
 	}
 
 	server.Run(":8000")
