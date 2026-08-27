@@ -20,6 +20,23 @@ func GetNotes(c *gin.Context){
 	c.JSON(http.StatusOK, gin.H{"notes": notes})
 }
 
+// get data for specified note chosen
+func GetNotebyId(c *gin.Context){
+	var note models.Note
+	paramsId := c.Param("id")
+
+	if noteData := config.DB.First(&note, "id = ?", paramsId).Error; noteData != nil {
+		c.JSON(http.StatusNotFound, gin.H{
+			"error": "Note tidak ditemukan",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"note": note,
+	})
+}
+
 // get all note that has been moves to trash
 func GetDeletedNotes(c *gin.Context){
 	var notes []models.Note
