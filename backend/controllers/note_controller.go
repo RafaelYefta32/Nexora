@@ -12,7 +12,16 @@ import (
 func GetNotes(c *gin.Context){
 	var notes []models.Note
 
-	if err := config.DB.Where("deleted = false").Find(&notes).Error; err != nil{
+	userID := c.Query("user_id")
+
+    if userID == "" {
+        c.JSON(http.StatusBadRequest, gin.H{
+            "error": "user_id wajib diisi",
+        })
+        return
+    }
+
+	if err := config.DB.Where("deleted = false AND user_id = ?",userID).Find(&notes).Error; err != nil{
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -41,7 +50,16 @@ func GetNotebyId(c *gin.Context){
 func GetDeletedNotes(c *gin.Context){
 	var notes []models.Note
 
-	if err := config.DB.Where("deleted = true").Find(&notes).Error; err != nil{
+	userID := c.Query("user_id")
+
+    if userID == "" {
+        c.JSON(http.StatusBadRequest, gin.H{
+            "error": "user_id wajib diisi",
+        })
+        return
+    }
+
+	if err := config.DB.Where("deleted = true AND user_id = ?", userID).Find(&notes).Error; err != nil{
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}

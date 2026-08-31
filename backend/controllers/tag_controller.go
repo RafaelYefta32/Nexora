@@ -12,12 +12,37 @@ import (
 func GetTags(c *gin.Context){
 	var tags []models.Tag
 
-	if err := config.DB.Find(&tags).Error; err != nil{
+	userID := c.Query("user_id")
+
+    if userID == "" {
+        c.JSON(http.StatusBadRequest, gin.H{
+            "error": "user_id wajib diisi",
+        })
+        return
+    }
+
+	if err := config.DB.Find(&tags, "user_id = ?", userID).Error; err != nil{
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 	
 	c.JSON(http.StatusOK, gin.H{"tags": tags})
+}
+
+func GetTagbyId(c *gin.Context){
+	var tag models.Tag
+	paramsId := c.Param("id")
+
+	if tagData := config.DB.First(&tag, "id = ?", paramsId).Error; tagData != nil {
+		c.JSON(http.StatusNotFound, gin.H{
+			"error": "Folder tidak ditemukan",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"tag": tag,
+	})
 }
 
 // add new tag data

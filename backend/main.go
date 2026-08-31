@@ -36,6 +36,13 @@ func main(){
 		api.GET("/v1/tags", controllers.GetTags)
 		api.POST("/v1/tags", controllers.CreateTag)
 		api.DELETE("/v1/tags/:id/delete", controllers.DeleteTag)
+
+		// folder
+		api.GET("/v1/folders", controllers.GetFolders)
+		api.GET("/v1/folders/:id", controllers.GetFolderbyId)
+		api.POST("/v1/folders", controllers.CreateFolder)
+		api.PUT("/v1/folders/:id", controllers.UpdateFolder)
+		api.DELETE("/v1/folders/:id", controllers.DeleteFolder)
 	}
 
 	server.Run(":8000")
