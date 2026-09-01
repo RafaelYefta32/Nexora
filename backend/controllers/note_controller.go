@@ -4,11 +4,12 @@ import (
 	"time"
 	"example.com/pkm-app/config"
 	"example.com/pkm-app/models"
+	"example.com/pkm-app/requests"
 	"net/http"
 	"github.com/gin-gonic/gin"
 )
 
-// get all notes for "All Notes" page
+// get all notes for "All Notes" page for authenticated user (for testing only)
 func GetNotes(c *gin.Context){
 	var notes []models.Note
 
@@ -69,15 +70,71 @@ func GetDeletedNotes(c *gin.Context){
 
 // add new note data
 func CreateNote(c *gin.Context){
+	var request requests.CreateNoteRequest
 
-	var note models.Note
-
-	if err := c.ShouldBindJSON(&note); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if err := c.ShouldBindJSON(&request); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": err.Error(),
+		})
 		return
 	}
 
-	if err := config.DB.Create(&note).Error; err != nil {
+	// start transaction
+	tx := config.DB.Begin()
+
+	if tx.Error != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": tx.Error.Error(),
+		})
+		return
+	}
+
+	// Rollback if error happen during process
+	defer func() {
+		if r := recover(); r != nil {
+			tx.Rollback()
+		}
+	}()
+
+	note := models.Note{
+		UserID:         request.UserID,
+		FolderID:       request.FolderID,
+		Title:          request.Title,
+		Content:        request.Content,
+		Summary:        request.Summary,
+		Favorite:       request.Favorite,
+		ReadingMinutes: request.ReadingMinutes,
+		Progress:       request.Progress,
+	}
+
+	if err := tx.Create(&note).Error; err != nil {
+		tx.Rollback()
+
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	// insert all relation with tag
+	for _, tagID := range request.TagIDs {
+
+		noteTag := models.NoteTag{
+			NoteID: note.ID.String(),
+			TagID:  tagID,
+		}
+
+		if err := tx.Create(&noteTag).Error; err != nil {
+			tx.Rollback()
+
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": err.Error(),
+			})
+			return
+		}
+	}
+
+	if err := tx.Commit().Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error": err.Error(),
 		})

@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// get all folders for "Folders" page for authenticated user
+// get all folders for "Folders" page for authenticated user (for testing only)
 func GetFolders(c *gin.Context){
 	var folders []models.Folder
 
@@ -117,3 +117,4 @@ func DeleteFolder(c *gin.Context){
 		"message": "Folder berhasil dihapus",
 	})
 }
+

@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// get all tags for "Tags" page
+// get all tags for "Tags" page for authenticated user (for testing only)
 func GetTags(c *gin.Context){
 	var tags []models.Tag
 
