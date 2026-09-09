@@ -6,6 +6,7 @@ import (
 	"example.com/pkm-app/models"
 	"net/http"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // get all folders for "Folders" page for authenticated user (for testing only)
@@ -29,9 +30,31 @@ func GetFolders(c *gin.Context){
 	c.JSON(http.StatusOK, gin.H{"folders": folders})
 }
 
+func preloadFolder(db *gorm.DB, folder *models.Folder) error {
+    if err := db.
+        Where("parent_id = ?", folder.ID).
+        Find(&folder.Children).Error; err != nil {
+        return err
+    }
+
+    if err := db.
+        Where("folder_id = ?", folder.ID).
+        Find(&folder.Notes).Error; err != nil {
+        return err
+    }
+
+    for i := range folder.Children {
+        if err := preloadFolder(db, &folder.Children[i]); err != nil {
+            return err
+        }
+    }
+
+    return nil
+}
+
 // get data for specified folder chosen
 func GetFolderbyId(c *gin.Context){
-	var folder []models.Folder
+	var folder models.Folder
 	paramsId := c.Param("id")
 
 	if folderData := config.DB.First(&folder, "id = ?", paramsId).Error; folderData != nil {
@@ -41,8 +64,15 @@ func GetFolderbyId(c *gin.Context){
 		return
 	}
 
+	if err := preloadFolder(config.DB, &folder); err != nil {
+        c.JSON(http.StatusInternalServerError, gin.H{
+            "error": err.Error(),
+        })
+        return
+    }
+
 	c.JSON(http.StatusOK, gin.H{
-		"folder": folder,
+		"data": folder,
 	})
 }
 

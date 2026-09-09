@@ -13,4 +13,7 @@ type Folder struct{
 	Color string `json:"color" gorm:"type:varchar(255);not null" binding:"required"`
 	CreatedAt      time.Time  `json:"created_at" gorm:"not null;default:now()"`
 	UpdatedAt      time.Time  `json:"updated_at" gorm:"not null;default:now()"`
+
+	Children []Folder `json:"children" gorm:"foreignKey:ParentID"`
+    Notes    []Note   `json:"notes" gorm:"foreignKey:FolderID"`
 }
