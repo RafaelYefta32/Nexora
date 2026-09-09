@@ -149,27 +149,81 @@ func CreateNote(c *gin.Context){
 
 // update note data
 func UpdateNote(c *gin.Context){
-	var note models.Note
 	paramsId := c.Param("id")
 
-	if noteData := config.DB.First(&note, "id = ?", paramsId).Error; noteData != nil {
-		c.JSON(http.StatusNotFound, gin.H{
-			"error": "Note tidak ditemukan",
+	var request requests.UpdateNoteRequest
+
+	if err := c.ShouldBindJSON(&request); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": err.Error(),
 		})
 		return
 	}
 
-	var input models.Note
-	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	tx := config.DB.Begin()
+
+	// Jika transaction gagal
+	if tx.Error != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": tx.Error.Error(),
+		})
 		return
 	}
 
-	config.DB.Model(&note).Updates(&input)
-	c.JSON(http.StatusOK, gin.H{
-		"message": "Note berhasil diupdate",
-		"note": note,
-	})
+	note := models.Note{
+		FolderID:       request.FolderID,
+		Title:          request.Title,
+		Content:        request.Content,
+		Summary:        request.Summary,
+		Favorite:       request.Favorite,
+		ReadingMinutes: request.ReadingMinutes,
+		Progress:       request.Progress,
+	}
+
+	if err := tx.Where("id = ? ", paramsId).Updates(&note).Error; err != nil {
+		tx.Rollback()
+
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	if err := tx.
+		Where("note_id = ?", paramsId).
+		Delete(&models.NoteTag{}).Error; err != nil {
+
+		tx.Rollback()
+
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	for _, tagID := range request.TagIDs {
+
+		noteTag := models.NoteTag{
+			NoteID: paramsId,
+			TagID:  tagID,
+		}
+
+		if err := tx.Create(&noteTag).Error; err != nil {
+			tx.Rollback()
+
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": err.Error(),
+			})
+			return
+		}
+	}
+
+	if err := tx.Commit().Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
 
 }
 

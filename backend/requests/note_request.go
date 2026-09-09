@@ -20,3 +20,14 @@ type CreateNoteRequest struct {
 	Progress       int        `json:"progress" gorm:"not null;default:0" binding:"required"`
 	TagIDs         []string `json:"tag_ids"`
 }
+
+type UpdateNoteRequest struct {
+	Title          string  `json:"title"`
+	Content        string  `json:"content"`
+	Summary        *string  `json:"summary"`
+	FolderID       *string  `json:"folder_id"`
+	Favorite       bool    `json:"favorite"`
+	ReadingMinutes int     `json:"reading_minutes"`
+	Progress       int     `json:"progress"`
+	TagIDs         []string `json:"tag_ids"`
+}
