@@ -6,7 +6,8 @@ import (
 	"example.com/pkm-app/models"
 	"net/http"
 	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
+	// "gorm.io/gorm"
+	"github.com/google/uuid"
 )
 
 // get all folders for "Folders" page for authenticated user (for testing only)
@@ -30,21 +31,30 @@ func GetFolders(c *gin.Context){
 	c.JSON(http.StatusOK, gin.H{"folders": folders})
 }
 
-func preloadFolder(db *gorm.DB, folder *models.Folder) error {
-    if err := db.
-        Where("parent_id = ?", folder.ID).
-        Find(&folder.Children).Error; err != nil {
+func getFolderNotes(folderID uuid.UUID, notes *[]models.Note) error {
+    // Ambil note dari folder saat ini
+    var folderNotes []models.Note
+
+    if err := config.DB.
+        Where("folder_id = ?", folderID).
+        Find(&folderNotes).Error; err != nil {
         return err
     }
 
-    if err := db.
-        Where("folder_id = ?", folder.ID).
-        Find(&folder.Notes).Error; err != nil {
+    *notes = append(*notes, folderNotes...)
+
+    // Ambil child folder
+    var children []models.Folder
+
+    if err := config.DB.
+        Where("parent_id = ?", folderID).
+        Find(&children).Error; err != nil {
         return err
     }
 
-    for i := range folder.Children {
-        if err := preloadFolder(db, &folder.Children[i]); err != nil {
+    // Recursive ke setiap child
+    for _, child := range children {
+        if err := getFolderNotes(child.ID, notes); err != nil {
             return err
         }
     }
@@ -64,7 +74,9 @@ func GetFolderbyId(c *gin.Context){
 		return
 	}
 
-	if err := preloadFolder(config.DB, &folder); err != nil {
+	var notes []models.Note
+
+    if err := getFolderNotes(folder.ID, &notes); err != nil {
         c.JSON(http.StatusInternalServerError, gin.H{
             "error": err.Error(),
         })
@@ -72,7 +84,7 @@ func GetFolderbyId(c *gin.Context){
     }
 
 	c.JSON(http.StatusOK, gin.H{
-		"data": folder,
+		"notes": notes,
 	})
 }
 
