@@ -133,6 +133,40 @@ func UpdateFolder(c *gin.Context){
 	})
 }
 
+func deleteChildFolders(folderID string) error {
+	// Cari semua child folder
+	var children []models.Folder
+
+	if err := config.DB.
+		Where("parent_id = ?", folderID).
+		Find(&children).Error; err != nil {
+		return err
+	}
+
+	for _, child := range children {
+
+		if err := config.DB.
+			Model(&models.Note{}).
+			Where("folder_id = ?", child.ID).
+			Update("folder_id", nil).Error; err != nil {
+			return err
+		}
+
+		if err := deleteChildFolders(child.ID); err != nil {
+			return err
+		}
+
+		// Hapus child folder
+		if err := config.DB.
+			Unscoped().
+			Delete(&child).Error; err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 func DeleteFolder(c *gin.Context){
 	var folder models.Folder
 	paramsId := c.Param("id")
@@ -143,6 +177,13 @@ func DeleteFolder(c *gin.Context){
 		})
 		return
 	}
+
+	if err := deleteChildFolders(paramsId); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}	
 
 	var notes []models.Note
 	config.DB.Model(&notes).Where("folder_id = ?",paramsId).Update("folder_id", nil)

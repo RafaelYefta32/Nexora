@@ -293,6 +293,7 @@ func TrashNote(c *gin.Context){
 // delete note in the trash permanently
 func DeleteNote(c *gin.Context){
 	var note models.Note
+	var noteTag []models.NoteTag
 	paramsId := c.Param("id")
 
 	if noteData := config.DB.First(&note, "id = ?", paramsId).Error; noteData != nil {
@@ -301,6 +302,8 @@ func DeleteNote(c *gin.Context){
 		})
 		return
 	}
+
+	config.DB.Where("note_id = ?", paramsId).Delete(&noteTag)
 
 	config.DB.Unscoped().Delete(&note)
 	c.JSON(http.StatusOK, gin.H{
