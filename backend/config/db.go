@@ -1,27 +1,68 @@
 package config
 
 import (
+	"context"
 	"log"
 	"os"
 
-	"gorm.io/driver/postgres"
-	"gorm.io/gorm"
+	"cloud.google.com/go/firestore"
+	firebase "firebase.google.com/go/v4"
+	"google.golang.org/api/option"
 )
 
-var DB *gorm.DB
+var Firestore *firestore.Client
 
-func ConnectDB(){
-	dsn := os.Getenv("DATABASE_URI")
-	if dsn == ""{
-		log.Fatal("Environment variabel belum diisi")
+func ConnectDB() {
+	ctx := context.Background()
+
+	projectID := os.Getenv("FIREBASE_PROJECT_ID")
+	credFile := os.Getenv("FIREBASE_CREDENTIALS_FILE")
+	emulatorHost := os.Getenv("FIRESTORE_EMULATOR_HOST")
+
+	if emulatorHost != "" {
+		if projectID == "" {
+			log.Fatal("FIREBASE_PROJECT_ID wajib diisi saat menggunakan FIRESTORE_EMULATOR_HOST")
+		}
+
+		client, err := firestore.NewClient(ctx, projectID)
+		if err != nil {
+			log.Fatal("Gagal terkoneksi ke Firestore Emulator: ", err)
+		}
+
+		Firestore = client
+		log.Printf("Berhasil terkoneksi ke Firestore Emulator (%s, project: %s)!\n", emulatorHost, projectID)
+		return
 	}
 
-	database, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
-
-	if err != nil{
-		log.Fatal("Gagal terkoneksi ke database: ", err)
+	var conf *firebase.Config
+	if projectID != "" {
+		conf = &firebase.Config{ProjectID: projectID}
 	}
 
-	DB = database
-	log.Println("Berhasil terkoneksi ke database!")
+	var opts []option.ClientOption
+	if credFile != "" {
+		opts = append(opts, option.WithCredentialsFile(credFile))
+	}
+
+	app, err := firebase.NewApp(ctx, conf, opts...)
+	if err != nil {
+		log.Fatal("Gagal inisialisasi Firebase App: ", err)
+	}
+
+	client, err := app.Firestore(ctx)
+	if err != nil {
+		log.Fatal("Gagal terkoneksi ke Cloud Firestore: ", err)
+	}
+
+	Firestore = client
+	log.Println("Berhasil terkoneksi ke Cloud Firestore!")
+}
+
+func CloseDB() {
+	if Firestore == nil {
+		return
+	}
+	if err := Firestore.Close(); err != nil {
+		log.Printf("Gagal menutup koneksi Firestore: %v", err)
+	}
 }

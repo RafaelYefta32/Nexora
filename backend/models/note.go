@@ -1,22 +1,22 @@
 package models
 
-import (
-	"time"
-	"github.com/google/uuid"
-)
+import "time"
+
+const NotesCollection = "notes"
 
 type Note struct {
-	ID             uuid.UUID  `json:"id" gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
-	UserID         string     `json:"user_id" gorm:"type:uuid;not null" binding:"required"`
-	FolderID       *string    `json:"folder_id" gorm:"type:uuid"`
-	Title          string     `json:"title" gorm:"type:varchar(255);not null" binding:"required"`
-	Content        string     `json:"content" gorm:"type:text;not null;default:''" binding:"required"`
-	Summary        *string    `json:"summary" gorm:"type:text" binding:"required"`
-	Favorite       bool       `json:"favorite" gorm:"not null;default:false" binding:"required"`
-	Deleted        bool       `json:"deleted" gorm:"not null;default:false"`
-	DeletedAt      *time.Time `json:"deleted_at"`
-	ReadingMinutes int        `json:"reading_minutes" gorm:"not null;default:1" binding:"required"`
-	Progress       int        `json:"progress" gorm:"not null;default:0" binding:"required"`
-	CreatedAt      time.Time  `json:"created_at" gorm:"not null;default:now()"`
-	UpdatedAt      time.Time  `json:"updated_at" gorm:"not null;default:now()"`
+	ID             string     `json:"id" firestore:"id"`
+	UserID         string     `json:"user_id" firestore:"user_id" binding:"required"`
+	FolderID       *string    `json:"folder_id" firestore:"folder_id"`
+	TagIDs         []string   `json:"tag_ids" firestore:"tag_ids"`
+	Title          string     `json:"title" firestore:"title" binding:"required"`
+	Content        string     `json:"content" firestore:"content"`
+	Summary        *string    `json:"summary" firestore:"summary"`
+	Favorite       bool       `json:"favorite" firestore:"favorite"`
+	Deleted        bool       `json:"deleted" firestore:"deleted"`
+	DeletedAt      *time.Time `json:"deleted_at" firestore:"deleted_at"`
+	ReadingMinutes int        `json:"reading_minutes" firestore:"reading_minutes"`
+	Progress       int        `json:"progress" firestore:"progress"`
+	CreatedAt      time.Time  `json:"created_at" firestore:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at" firestore:"updated_at"`
 }

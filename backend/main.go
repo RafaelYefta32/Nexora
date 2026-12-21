@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"os"
 
 	"example.com/pkm-app/config"
 	"example.com/pkm-app/controllers"
@@ -9,19 +10,18 @@ import (
 	"github.com/joho/godotenv"
 )
 
-func main(){
-	err := godotenv.Load()
-	if err != nil {
-		log.Fatal("Gagal memuat file .env")
+func main() {
+	if err := godotenv.Load(); err != nil {
+		log.Println("File .env tidak ditemukan, menggunakan environment variable sistem")
 	}
 
 	config.ConnectDB()
+	defer config.CloseDB()
 
 	server := gin.Default()
 
 	api := server.Group("/api")
 	{
-
 		// notes
 		api.GET("/v1/notes", controllers.GetNotes)
 		api.GET("/v1/deleted-notes", controllers.GetDeletedNotes)
@@ -34,6 +34,7 @@ func main(){
 
 		// tag
 		api.GET("/v1/tags", controllers.GetTags)
+		api.GET("/v1/tags/:id", controllers.GetTagbyId)
 		api.POST("/v1/tags", controllers.CreateTag)
 		api.DELETE("/v1/tags/:id/delete", controllers.DeleteTag)
 
@@ -45,5 +46,10 @@ func main(){
 		api.DELETE("/v1/folders/:id", controllers.DeleteFolder)
 	}
 
-	server.Run(":8000")
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8000"
+	}
+
+	server.Run(":" + port)
 }

@@ -1,19 +1,15 @@
 package models
 
-import(
-	"time"
-	"github.com/google/uuid"
-)
+import "time"
 
-type Folder struct{
-	ID uuid.UUID `json:"id" gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
-	UserID string `json:"user_id" gorm:"type:uuid;not null" binding:"required"`
-	ParentID *uuid.UUID `json:"parent_id" gorm:"type:uuid"`
-	Name string `json:"name" gorm:"type:varchar(255);not null" binding:"required"`
-	Color string `json:"color" gorm:"type:varchar(255);not null" binding:"required"`
-	CreatedAt      time.Time  `json:"created_at" gorm:"not null;default:now()"`
-	UpdatedAt      time.Time  `json:"updated_at" gorm:"not null;default:now()"`
+const FoldersCollection = "folders"
 
-	Children []Folder `json:"children" gorm:"foreignKey:ParentID"`
-    Notes    []Note   `json:"notes" gorm:"foreignKey:FolderID"`
+type Folder struct {
+	ID        string    `json:"id" firestore:"id"`
+	UserID    string    `json:"user_id" firestore:"user_id" binding:"required"`
+	ParentID  *string   `json:"parent_id" firestore:"parent_id"`
+	Name      string    `json:"name" firestore:"name" binding:"required"`
+	Color     string    `json:"color" firestore:"color" binding:"required"`
+	CreatedAt time.Time `json:"created_at" firestore:"created_at"`
+	UpdatedAt time.Time `json:"updated_at" firestore:"updated_at"`
 }

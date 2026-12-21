@@ -1,0 +1,5 @@
+# Environment variables & secrets
+.env
+backend/.env
+*serviceAccount*.json
+*firebase-adminsdk*.json

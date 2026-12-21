@@ -1,15 +1,14 @@
 package models
 
-import(
-	"time"
-	"github.com/google/uuid"
-)
+import "time"
 
-type Tag struct{
-	ID uuid.UUID `json:"id" gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
-	UserID string `json:"user_id" gorm:"type:uuid;not null" binding:"required"`
-	Name string `json:"name" gorm:"type:varchar(255);not null" binding:"required"`
-	Color string `json:"color" gorm:"type:varchar(255);not null" binding:"required"`
-	CreatedAt      time.Time  `json:"created_at" gorm:"not null;default:now()"`
-	UpdatedAt      time.Time  `json:"updated_at" gorm:"not null;default:now()"`
+const TagsCollection = "tags"
+
+type Tag struct {
+	ID        string    `json:"id" firestore:"id"`
+	UserID    string    `json:"user_id" firestore:"user_id" binding:"required"`
+	Name      string    `json:"name" firestore:"name" binding:"required"`
+	Color     string    `json:"color" firestore:"color" binding:"required"`
+	CreatedAt time.Time `json:"created_at" firestore:"created_at"`
+	UpdatedAt time.Time `json:"updated_at" firestore:"updated_at"`
 }
