@@ -13,6 +13,8 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as FavoritesRouteImport } from './routes/favorites'
 import { Route as FoldersRouteImport } from './routes/folders'
 import { Route as GraphRouteImport } from './routes/graph'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as RegisterRouteImport } from './routes/register'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TagsRouteImport } from './routes/tags'
 import { Route as TrashRouteImport } from './routes/trash'
@@ -40,6 +42,16 @@ const FoldersRoute = FoldersRouteImport.update({
 const GraphRoute = GraphRouteImport.update({
   id: '/graph',
   path: '/graph',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RegisterRoute = RegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsRoute = SettingsRouteImport.update({
@@ -88,6 +100,8 @@ export interface FileRoutesByFullPath {
   '/favorites': typeof FavoritesRoute
   '/folders': typeof FoldersRoute
   '/graph': typeof GraphRoute
+  '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
   '/settings': typeof SettingsRoute
   '/tags': typeof TagsRoute
   '/trash': typeof TrashRoute
@@ -102,6 +116,8 @@ export interface FileRoutesByTo {
   '/favorites': typeof FavoritesRoute
   '/folders': typeof FoldersRoute
   '/graph': typeof GraphRoute
+  '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
   '/settings': typeof SettingsRoute
   '/tags': typeof TagsRoute
   '/trash': typeof TrashRoute
@@ -116,6 +132,8 @@ export interface FileRoutesById {
   '/favorites': typeof FavoritesRoute
   '/folders': typeof FoldersRoute
   '/graph': typeof GraphRoute
+  '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
   '/settings': typeof SettingsRoute
   '/tags': typeof TagsRoute
   '/trash': typeof TrashRoute
@@ -132,6 +150,8 @@ export interface FileRouteTypes {
     | '/favorites'
     | '/folders'
     | '/graph'
+    | '/login'
+    | '/register'
     | '/settings'
     | '/tags'
     | '/trash'
@@ -146,6 +166,8 @@ export interface FileRouteTypes {
     | '/favorites'
     | '/folders'
     | '/graph'
+    | '/login'
+    | '/register'
     | '/settings'
     | '/tags'
     | '/trash'
@@ -159,6 +181,8 @@ export interface FileRouteTypes {
     | '/favorites'
     | '/folders'
     | '/graph'
+    | '/login'
+    | '/register'
     | '/settings'
     | '/tags'
     | '/trash'
@@ -174,6 +198,8 @@ export interface RootRouteChildren {
   FavoritesRoute: typeof FavoritesRoute
   FoldersRoute: typeof FoldersRoute
   GraphRoute: typeof GraphRoute
+  LoginRoute: typeof LoginRoute
+  RegisterRoute: typeof RegisterRoute
   SettingsRoute: typeof SettingsRoute
   TagsRoute: typeof TagsRoute
   TrashRoute: typeof TrashRoute
@@ -210,6 +236,20 @@ declare module '@tanstack/react-router' {
       path: '/graph'
       fullPath: '/graph'
       preLoaderRoute: typeof GraphRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/register': {
+      id: '/register'
+      path: '/register'
+      fullPath: '/register'
+      preLoaderRoute: typeof RegisterRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings': {
@@ -290,6 +330,8 @@ const rootRouteChildren: RootRouteChildren = {
   FavoritesRoute: FavoritesRoute,
   FoldersRoute: FoldersRoute,
   GraphRoute: GraphRoute,
+  LoginRoute: LoginRoute,
+  RegisterRoute: RegisterRoute,
   SettingsRoute: SettingsRoute,
   TagsRoute: TagsRoute,
   TrashRoute: TrashRoute,

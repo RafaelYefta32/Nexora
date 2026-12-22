@@ -2,6 +2,20 @@ export type ID = string;
 
 export type RelationType = "related" | "prerequisite" | "extends" | "reference";
 
+export interface User {
+  id: ID;
+  name: string;
+  email: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: User;
+  message?: string;
+}
+
 export interface NoteRelation {
   targetId: ID;
   type: RelationType;

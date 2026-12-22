@@ -7,7 +7,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { api } from "./api";
+import { toast } from "sonner";
+import { api, ApiError } from "./api";
+import { useAuth } from "./auth";
 import type {
   ActivityEntry,
   Folder,
@@ -24,9 +26,11 @@ interface KnowledgeContextValue {
   tags: Tag[];
   activity: ActivityEntry[];
   loading: boolean;
+  error: string | null;
   activeNotes: Note[];
   trashedNotes: Note[];
   favorites: Note[];
+  refresh: () => Promise<void>;
   getNote: (id: ID) => Note | undefined;
   getFolder: (id: ID | null) => Folder | undefined;
   getTags: (ids: ID[]) => Tag[];
@@ -43,7 +47,7 @@ interface KnowledgeContextValue {
   emptyTrash: () => Promise<void>;
   addRelation: (id: ID, targetId: ID, type: RelationType) => Promise<void>;
   removeRelation: (id: ID, targetId: ID) => Promise<void>;
-  createFolder: (name: string, parentId: ID | null) => Promise<void>;
+  createFolder: (name: string, parentId: ID | null, color?: string) => Promise<void>;
   renameFolder: (id: ID, name: string) => Promise<void>;
   deleteFolder: (id: ID) => Promise<void>;
   createTag: (name: string, color?: string) => Promise<void>;
@@ -54,30 +58,62 @@ interface KnowledgeContextValue {
 const KnowledgeContext = createContext<KnowledgeContextValue | null>(null);
 
 export function KnowledgeProvider({ children }: { children: ReactNode }) {
+  const { isAuthenticated, user } = useAuth();
   const [notes, setNotes] = useState<Note[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    const [all, trash, f, t, a] = await Promise.all([
-      api.listNotes({}),
-      api.listNotes({ deleted: true }),
-      api.listFolders(),
-      api.listTags(),
-      api.listActivity(),
-    ]);
-    setNotes([...all, ...trash]);
-    setFolders(f);
-    setTags(t);
-    setActivity(a);
-    setLoading(false);
-  }, []);
+    if (!isAuthenticated) {
+      setNotes([]);
+      setFolders([]);
+      setTags([]);
+      setActivity([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    try {
+      const [all, trash, f, t, a] = await Promise.all([
+        api.listNotes({}),
+        api.listNotes({ deleted: true }),
+        api.listFolders(),
+        api.listTags(),
+        api.listActivity(),
+      ]);
+      setNotes([...all, ...trash]);
+      setFolders(f);
+      setTags(t);
+      setActivity(a);
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "Gagal memuat data workspace.";
+      setError(msg);
+      if (!(err instanceof ApiError && err.status === 401)) {
+        toast.error(msg);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [isAuthenticated]);
 
   useEffect(() => {
+    if (!isAuthenticated) {
+      setNotes([]);
+      setFolders([]);
+      setTags([]);
+      setActivity([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     void refresh();
-  }, [refresh]);
+  }, [isAuthenticated, user?.id, refresh]);
 
   const value = useMemo<KnowledgeContextValue>(() => {
     const activeNotes = notes.filter((n) => !n.deleted);
@@ -119,9 +155,11 @@ export function KnowledgeProvider({ children }: { children: ReactNode }) {
       tags,
       activity,
       loading,
+      error,
       activeNotes,
       trashedNotes,
       favorites: activeNotes.filter((n) => n.favorite),
+      refresh,
       getNote: (id) => notes.find((n) => n.id === id),
       getFolder: (id) => (id ? folders.find((f) => f.id === id) : undefined),
       getTags: (ids) => tags.filter((t) => ids.includes(t.id)),
@@ -143,14 +181,15 @@ export function KnowledgeProvider({ children }: { children: ReactNode }) {
         void (await wrap(() => api.addRelation(id, targetId, type))),
       removeRelation: async (id, targetId) =>
         void (await wrap(() => api.removeRelation(id, targetId))),
-      createFolder: async (name, parentId) => void (await wrap(() => api.createFolder(name, parentId))),
+      createFolder: async (name, parentId, color) =>
+        void (await wrap(() => api.createFolder(name, parentId, color))),
       renameFolder: async (id, name) => void (await wrap(() => api.updateFolder(id, { name }))),
       deleteFolder: async (id) => void (await wrap(() => api.deleteFolder(id))),
       createTag: async (name, color) => void (await wrap(() => api.createTag(name, color))),
       updateTag: async (id, patch) => void (await wrap(() => api.updateTag(id, patch))),
       deleteTag: async (id) => void (await wrap(() => api.deleteTag(id))),
     };
-  }, [notes, folders, tags, activity, loading, refresh]);
+  }, [notes, folders, tags, activity, loading, error, refresh]);
 
   return <KnowledgeContext.Provider value={value}>{children}</KnowledgeContext.Provider>;
 }

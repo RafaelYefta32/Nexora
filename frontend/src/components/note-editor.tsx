@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { ApiError } from "@/lib/api";
 import { useKnowledge } from "@/lib/store";
 import { RELATION_LABELS, type ID, type Note, type NoteRelation, type RelationType } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -139,6 +140,8 @@ export function NoteEditor({ note }: Props) {
         toast.success("Note created");
         await navigate({ to: "/notes/$noteId", params: { noteId: created.id } });
       }
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to save note");
     } finally {
       setSaving(false);
     }

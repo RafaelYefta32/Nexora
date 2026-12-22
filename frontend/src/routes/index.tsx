@@ -13,6 +13,7 @@ import {
 import { NoteCard } from "@/components/note-card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { useAuth } from "@/lib/auth";
 import { useKnowledge } from "@/lib/store";
 import { formatRelative, greeting } from "@/lib/format";
 
@@ -45,6 +46,7 @@ const ACTIVITY_COPY: Record<string, string> = {
 };
 
 function Dashboard() {
+  const { user } = useAuth();
   const { activeNotes, favorites, folders, tags, trashedNotes, activity, loading } = useKnowledge();
 
   const recent = [...activeNotes]
@@ -75,7 +77,9 @@ function Dashboard() {
         className="rounded-3xl border border-border p-6 sm:p-8"
         style={{ backgroundImage: "var(--gradient-hero)" }}
       >
-        <p className="text-sm text-muted-foreground">{greeting()}, Rafael</p>
+        <p className="text-sm text-muted-foreground">
+          {greeting()}, {user?.name ?? "there"}
+        </p>
         <h1 className="mt-1 font-serif text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
           Your knowledge, connected.
         </h1>

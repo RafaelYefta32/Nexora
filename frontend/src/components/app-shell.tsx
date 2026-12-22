@@ -1,10 +1,11 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   ChevronLeft,
   FileText,
   FolderTree,
   Hash,
   LayoutDashboard,
+  LogOut,
   Menu,
   Monitor,
   Moon,
@@ -18,10 +19,12 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { CommandPalette } from "@/components/command-palette";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useAuth } from "@/lib/auth";
 import { useKnowledge } from "@/lib/store";
 import { useTheme, type ThemeMode } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -138,6 +141,16 @@ function SidebarBody({
   onNavigate?: (() => void) | undefined;
   onToggle?: (() => void) | undefined;
 }) {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    await logout();
+    onNavigate?.();
+    toast.success("Anda telah keluar");
+    await navigate({ to: "/login", replace: true });
+  };
+
   return (
     <div className="flex h-full flex-col gap-6 py-5">
       <div className={cn("flex items-center gap-2 px-5", collapsed && "justify-center px-0")}>
@@ -153,7 +166,13 @@ function SidebarBody({
           </div>
         )}
         {onToggle && !collapsed && (
-          <Button variant="ghost" size="icon" className="size-7" onClick={onToggle} aria-label="Collapse sidebar">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            onClick={onToggle}
+            aria-label="Collapse sidebar"
+          >
             <ChevronLeft className="size-4" />
           </Button>
         )}
@@ -172,19 +191,48 @@ function SidebarBody({
         <NavList collapsed={collapsed} onNavigate={onNavigate} />
       </div>
 
-      <div className={cn("px-5", collapsed && "flex justify-center px-1")}>
+      <div className={cn("space-y-3 px-4", collapsed && "flex flex-col items-center px-1")}>
         {collapsed ? (
-          <Button variant="ghost" size="icon" onClick={onToggle} aria-label="Expand sidebar">
-            <Menu className="size-4" />
-          </Button>
+          <>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => void handleLogout()}
+                  aria-label="Keluar"
+                >
+                  <LogOut className="size-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="right">Keluar</TooltipContent>
+            </Tooltip>
+            <Button variant="ghost" size="icon" onClick={onToggle} aria-label="Expand sidebar">
+              <Menu className="size-4" />
+            </Button>
+          </>
         ) : (
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-sidebar-foreground">Rafael</p>
-              <p className="truncate text-[0.7rem] text-muted-foreground">Local workspace</p>
+          <>
+            <div className="flex items-center justify-between gap-2 px-1">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-sidebar-foreground">
+                  {user?.name ?? "User"}
+                </p>
+                <p className="truncate text-[0.7rem] text-muted-foreground">
+                  {user?.email ?? "Workspace"}
+                </p>
+              </div>
+              <ThemeToggle />
             </div>
-            <ThemeToggle />
-          </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="w-full justify-start"
+              onClick={() => void handleLogout()}
+            >
+              <LogOut className="size-4" /> Keluar
+            </Button>
+          </>
         )}
       </div>
     </div>

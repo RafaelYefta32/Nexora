@@ -3,14 +3,18 @@ import {
   Outlet,
   Link,
   createRootRouteWithContext,
+  useNavigate,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
+import { Loader2 } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { AppShell } from "@/components/app-shell";
+import { AuthProvider, useAuth } from "@/lib/auth";
 import { KnowledgeProvider } from "@/lib/store";
 import { ThemeProvider } from "@/lib/theme";
 import { Toaster } from "@/components/ui/sonner";
@@ -131,19 +135,56 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+const AUTH_PATHS = new Set(["/login", "/register"]);
+
+function AuthGate({ children }: { children: ReactNode }) {
+  const { isAuthenticated, loading } = useAuth();
+  const navigate = useNavigate();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const isAuthPage = AUTH_PATHS.has(pathname);
+
+  useEffect(() => {
+    if (loading) return;
+    if (!isAuthenticated && !isAuthPage) {
+      void navigate({ to: "/login", replace: true });
+    } else if (isAuthenticated && isAuthPage) {
+      void navigate({ to: "/", replace: true });
+    }
+  }, [loading, isAuthenticated, isAuthPage, navigate]);
+
+  if (isAuthPage) {
+    return <>{children}</>;
+  }
+
+  if (loading || !isAuthenticated) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+          Memuat workspace…
+        </div>
+      </div>
+    );
+  }
+
+  return <AppShell>{children}</AppShell>;
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <KnowledgeProvider>
-          <AppShell>
-            {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-            <Outlet />
-          </AppShell>
-          <Toaster position="bottom-right" />
-        </KnowledgeProvider>
+        <AuthProvider>
+          <KnowledgeProvider>
+            <AuthGate>
+              {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+              <Outlet />
+            </AuthGate>
+            <Toaster position="bottom-right" />
+          </KnowledgeProvider>
+        </AuthProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );

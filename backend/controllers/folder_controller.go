@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"cloud.google.com/go/firestore"
@@ -18,13 +19,51 @@ import (
 
 const firestoreBatchLimit = 450
 
-// GetFolders mengambil semua folder milik user tertentu.
+func parentPtrEqual(a, b *string) bool {
+	if a == nil && b == nil {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return *a == *b
+}
+
+func folderNameExists(ctx context.Context, userID string, name string, parentID *string, excludeID string) (bool, error) {
+	iter := config.Firestore.Collection(models.FoldersCollection).
+		Where("user_id", "==", userID).
+		Documents(ctx)
+	defer iter.Stop()
+
+	targetName := strings.TrimSpace(name)
+	for {
+		doc, err := iter.Next()
+		if err == iterator.Done {
+			break
+		}
+		if err != nil {
+			return false, err
+		}
+		if excludeID != "" && doc.Ref.ID == excludeID {
+			continue
+		}
+
+		var folder models.Folder
+		if err := doc.DataTo(&folder); err != nil {
+			return false, err
+		}
+		if parentPtrEqual(folder.ParentID, parentID) && strings.EqualFold(strings.TrimSpace(folder.Name), targetName) {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
+
+// GetFolders mengambil semua folder milik user yang sedang login.
 func GetFolders(c *gin.Context) {
-	userID := c.Query("user_id")
-	if userID == "" {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "user_id wajib diisi",
-		})
+	userID, ok := getAuthUserID(c)
+	if !ok {
 		return
 	}
 
@@ -57,15 +96,17 @@ func GetFolders(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"folders": folders})
 }
 
-func getFolderNotes(ctx context.Context, folderID string, visited map[string]bool, notes *[]models.Note) error {
+func getFolderNotes(ctx context.Context, userID string, folderID string, visited map[string]bool, notes *[]models.Note) error {
 	if visited[folderID] {
 		return nil
 	}
 	visited[folderID] = true
 
-	// Ambil note dari folder saat ini.
+	// Ambil note aktif (tidak di trash) dari folder saat ini.
 	noteIter := config.Firestore.Collection(models.NotesCollection).
+		Where("user_id", "==", userID).
 		Where("folder_id", "==", folderID).
+		Where("deleted", "==", false).
 		Documents(ctx)
 	defer noteIter.Stop()
 
@@ -86,8 +127,9 @@ func getFolderNotes(ctx context.Context, folderID string, visited map[string]boo
 		*notes = append(*notes, note)
 	}
 
-	// Ambil child folder secara rekursif.
+	// Ambil child folder milik user yang sama secara rekursif.
 	childIter := config.Firestore.Collection(models.FoldersCollection).
+		Where("user_id", "==", userID).
 		Where("parent_id", "==", folderID).
 		Documents(ctx)
 	defer childIter.Stop()
@@ -105,7 +147,7 @@ func getFolderNotes(ctx context.Context, folderID string, visited map[string]boo
 	}
 
 	for _, childID := range childIDs {
-		if err := getFolderNotes(ctx, childID, visited, notes); err != nil {
+		if err := getFolderNotes(ctx, userID, childID, visited, notes); err != nil {
 			return err
 		}
 	}
@@ -113,8 +155,13 @@ func getFolderNotes(ctx context.Context, folderID string, visited map[string]boo
 	return nil
 }
 
-// GetFolderbyId mengambil semua note di dalam folder beserta sub-foldernya.
+// GetFolderbyId mengambil detail folder beserta semua note aktif di dalamnya (termasuk sub-folder).
 func GetFolderbyId(c *gin.Context) {
+	userID, ok := getAuthUserID(c)
+	if !ok {
+		return
+	}
+
 	paramsId := c.Param("id")
 	ctx := c.Request.Context()
 
@@ -130,9 +177,20 @@ func GetFolderbyId(c *gin.Context) {
 		return
 	}
 
+	var folder models.Folder
+	if err := doc.DataTo(&folder); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	if folder.UserID != userID {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Anda tidak memiliki akses ke folder ini"})
+		return
+	}
+	folder.ID = doc.Ref.ID
+
 	notes := []models.Note{}
 	visited := make(map[string]bool)
-	if err := getFolderNotes(ctx, doc.Ref.ID, visited, &notes); err != nil {
+	if err := getFolderNotes(ctx, folder.UserID, folder.ID, visited, &notes); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error": err.Error(),
 		})
@@ -140,15 +198,52 @@ func GetFolderbyId(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"notes": notes,
+		"folder": folder,
+		"notes":  notes,
 	})
 }
 
 // CreateFolder membuat folder baru di Firestore.
 func CreateFolder(c *gin.Context) {
+	userID, ok := getAuthUserID(c)
+	if !ok {
+		return
+	}
+
 	var folder models.Folder
 	if err := c.ShouldBindJSON(&folder); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	folder.UserID = userID
+	folder.Name = strings.TrimSpace(folder.Name)
+	folder.Color = strings.TrimSpace(folder.Color)
+	if folder.Name == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "name tidak boleh kosong"})
+		return
+	}
+	if folder.Color == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "color tidak boleh kosong"})
+		return
+	}
+
+	ctx := c.Request.Context()
+
+	if folder.ParentID != nil {
+		if code, msg := validateFolderExists(ctx, folder.UserID, *folder.ParentID); code != 0 {
+			c.JSON(code, gin.H{"error": msg})
+			return
+		}
+	}
+
+	exists, err := folderNameExists(ctx, folder.UserID, folder.Name, folder.ParentID, "")
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	if exists {
+		c.JSON(http.StatusConflict, gin.H{"error": "Folder dengan nama tersebut sudah ada di lokasi ini"})
 		return
 	}
 
@@ -158,7 +253,7 @@ func CreateFolder(c *gin.Context) {
 	folder.CreatedAt = now
 	folder.UpdatedAt = now
 
-	if _, err := docRef.Set(c.Request.Context(), folder); err != nil {
+	if _, err := docRef.Set(ctx, folder); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -171,11 +266,17 @@ func CreateFolder(c *gin.Context) {
 
 // UpdateFolder memperbarui data folder berdasarkan ID.
 func UpdateFolder(c *gin.Context) {
+	userID, ok := getAuthUserID(c)
+	if !ok {
+		return
+	}
+
 	paramsId := c.Param("id")
 	ctx := c.Request.Context()
 
 	docRef := config.Firestore.Collection(models.FoldersCollection).Doc(paramsId)
-	if _, err := docRef.Get(ctx); err != nil {
+	doc, err := docRef.Get(ctx)
+	if err != nil {
 		if status.Code(err) == codes.NotFound {
 			c.JSON(http.StatusNotFound, gin.H{
 				"error": "Folder tidak ditemukan",
@@ -185,6 +286,17 @@ func UpdateFolder(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
+
+	var existing models.Folder
+	if err := doc.DataTo(&existing); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	if existing.UserID != userID {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Anda tidak memiliki akses ke folder ini"})
+		return
+	}
+	existing.ID = doc.Ref.ID
 
 	body, err := c.GetRawData()
 	if err != nil {
@@ -204,20 +316,79 @@ func UpdateFolder(c *gin.Context) {
 		return
 	}
 
+	targetName := existing.Name
+	targetParentID := existing.ParentID
+	nameChanged := false
+	parentChanged := false
+
 	updates := []firestore.Update{}
-	if input.Name != nil {
-		updates = append(updates, firestore.Update{Path: "name", Value: *input.Name})
-	}
-	if input.Color != nil {
-		updates = append(updates, firestore.Update{Path: "color", Value: *input.Color})
-	}
-	if _, exists := raw["parent_id"]; exists {
-		if input.ParentID != nil && *input.ParentID == paramsId {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Folder tidak boleh menjadi parent dari dirinya sendiri"})
+
+	if _, exists := raw["name"]; exists {
+		if isJSONNull(raw, "name") || input.Name == nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "name tidak boleh null"})
 			return
 		}
+		name := strings.TrimSpace(*input.Name)
+		if name == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "name tidak boleh kosong"})
+			return
+		}
+		targetName = name
+		nameChanged = true
+		updates = append(updates, firestore.Update{Path: "name", Value: name})
+	}
+
+	if _, exists := raw["color"]; exists {
+		if isJSONNull(raw, "color") || input.Color == nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "color tidak boleh null"})
+			return
+		}
+		color := strings.TrimSpace(*input.Color)
+		if color == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "color tidak boleh kosong"})
+			return
+		}
+		updates = append(updates, firestore.Update{Path: "color", Value: color})
+	}
+
+	if _, exists := raw["parent_id"]; exists {
+		if input.ParentID != nil {
+			if code, msg := validateFolderExists(ctx, existing.UserID, *input.ParentID); code != 0 {
+				c.JSON(code, gin.H{"error": msg})
+				return
+			}
+
+			var descendants []string
+			visited := make(map[string]bool)
+			if err := collectDescendantFolderIDs(ctx, existing.UserID, paramsId, visited, &descendants); err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+				return
+			}
+			for _, descID := range descendants {
+				if descID == *input.ParentID {
+					c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "Folder tidak boleh dipindahkan ke dalam dirinya sendiri atau sub-foldernya"})
+					return
+				}
+			}
+		}
+
+		targetParentID = input.ParentID
+		parentChanged = true
 		updates = append(updates, firestore.Update{Path: "parent_id", Value: input.ParentID})
 	}
+
+	if nameChanged || parentChanged {
+		dup, err := folderNameExists(ctx, existing.UserID, targetName, targetParentID, paramsId)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		if dup {
+			c.JSON(http.StatusConflict, gin.H{"error": "Folder dengan nama tersebut sudah ada di lokasi ini"})
+			return
+		}
+	}
+
 	updates = append(updates, firestore.Update{Path: "updated_at", Value: time.Now().UTC()})
 
 	if _, err := docRef.Update(ctx, updates); err != nil {
@@ -244,7 +415,7 @@ func UpdateFolder(c *gin.Context) {
 	})
 }
 
-func collectDescendantFolderIDs(ctx context.Context, folderID string, visited map[string]bool, ids *[]string) error {
+func collectDescendantFolderIDs(ctx context.Context, userID string, folderID string, visited map[string]bool, ids *[]string) error {
 	if visited[folderID] {
 		return nil
 	}
@@ -252,6 +423,7 @@ func collectDescendantFolderIDs(ctx context.Context, folderID string, visited ma
 	*ids = append(*ids, folderID)
 
 	childIter := config.Firestore.Collection(models.FoldersCollection).
+		Where("user_id", "==", userID).
 		Where("parent_id", "==", folderID).
 		Documents(ctx)
 	defer childIter.Stop()
@@ -269,7 +441,7 @@ func collectDescendantFolderIDs(ctx context.Context, folderID string, visited ma
 	}
 
 	for _, childID := range childIDs {
-		if err := collectDescendantFolderIDs(ctx, childID, visited, ids); err != nil {
+		if err := collectDescendantFolderIDs(ctx, userID, childID, visited, ids); err != nil {
 			return err
 		}
 	}
@@ -279,11 +451,17 @@ func collectDescendantFolderIDs(ctx context.Context, folderID string, visited ma
 
 // DeleteFolder menghapus folder beserta sub-foldernya, serta melepas folder_id dari note terkait.
 func DeleteFolder(c *gin.Context) {
+	userID, ok := getAuthUserID(c)
+	if !ok {
+		return
+	}
+
 	paramsId := c.Param("id")
 	ctx := c.Request.Context()
 
 	docRef := config.Firestore.Collection(models.FoldersCollection).Doc(paramsId)
-	if _, err := docRef.Get(ctx); err != nil {
+	doc, err := docRef.Get(ctx)
+	if err != nil {
 		if status.Code(err) == codes.NotFound {
 			c.JSON(http.StatusNotFound, gin.H{
 				"error": "Folder tidak ditemukan",
@@ -294,9 +472,19 @@ func DeleteFolder(c *gin.Context) {
 		return
 	}
 
+	var folder models.Folder
+	if err := doc.DataTo(&folder); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	if folder.UserID != userID {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Anda tidak memiliki akses ke folder ini"})
+		return
+	}
+
 	var folderIDs []string
 	visited := make(map[string]bool)
-	if err := collectDescendantFolderIDs(ctx, paramsId, visited, &folderIDs); err != nil {
+	if err := collectDescendantFolderIDs(ctx, folder.UserID, paramsId, visited, &folderIDs); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -306,11 +494,12 @@ func DeleteFolder(c *gin.Context) {
 
 	for _, folderID := range folderIDs {
 		noteIter := config.Firestore.Collection(models.NotesCollection).
+			Where("user_id", "==", folder.UserID).
 			Where("folder_id", "==", folderID).
 			Documents(ctx)
 
 		for {
-			doc, err := noteIter.Next()
+			noteDoc, err := noteIter.Next()
 			if err == iterator.Done {
 				break
 			}
@@ -320,7 +509,7 @@ func DeleteFolder(c *gin.Context) {
 				return
 			}
 			ops = append(ops, batchOp{
-				ref: doc.Ref,
+				ref: noteDoc.Ref,
 				updates: []firestore.Update{
 					{Path: "folder_id", Value: nil},
 					{Path: "updated_at", Value: now},

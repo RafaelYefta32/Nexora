@@ -1,11 +1,10 @@
-import { mockApi, type MockApi } from "./mock-api";
+import { authApi, restApi, type RestApi } from "./rest-api";
 
 /**
- * The single entry point the UI talks to.
- * Swap `mockApi` for a REST implementation to move onto the Go backend.
+ * The single entry point the UI talks to (backed by the Go REST API).
  */
-export type KnowledgeApi = MockApi;
+export type KnowledgeApi = RestApi;
 
-export const api: KnowledgeApi = mockApi;
-
+export const api: KnowledgeApi = restApi;
+export { authApi };
 export { ApiError, API_BASE_URL } from "./client";
