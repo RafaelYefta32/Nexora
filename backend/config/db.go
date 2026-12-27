@@ -30,9 +30,7 @@ func ConnectDB() {
 	}
 
 	var opts []option.ClientOption
-	if emulatorHost == "" && authEmulatorHost == "" && credFile != "" {
-		opts = append(opts, option.WithCredentialsFile(credFile))
-	} else if credFile != "" && (emulatorHost == "" || authEmulatorHost == "") {
+	if credFile != "" && (emulatorHost == "" || authEmulatorHost == "") {
 		opts = append(opts, option.WithCredentialsFile(credFile))
 	}
 

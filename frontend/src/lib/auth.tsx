@@ -1,174 +1,226 @@
 import {
-	createContext,
-	useCallback,
-	useContext,
-	useEffect,
-	useMemo,
-	useState,
-	type ReactNode,
-} from "react";
-import {
-	createUserWithEmailAndPassword,
-	onAuthStateChanged,
-	signInWithEmailAndPassword,
-	signOut,
-	updateProfile as updateFirebaseProfile,
+  GoogleAuthProvider,
+  createUserWithEmailAndPassword,
+  onIdTokenChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile as updateFirebaseProfile,
+  type User as FirebaseUser,
 } from "firebase/auth";
-import { authApi } from "./api";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { authApi, setTokenProvider } from "./api";
 import { setUnauthorizedHandler } from "./api/client";
-import { getFirebaseAuth } from "./firebase";
+import { getFirebaseAuth, isFirebaseConfigured } from "./firebase";
 import type { User } from "./types";
 
 interface AuthContextValue {
-	user: User | null;
-	token: string | null;
-	loading: boolean;
-	isAuthenticated: boolean;
-	login: (email: string, password: string) => Promise<User>;
-	register: (name: string, email: string, password: string) => Promise<User>;
-	updateProfile: (name: string) => Promise<User>;
-	logout: () => Promise<void>;
+  user: User | null;
+  firebaseUser: FirebaseUser | null;
+  loading: boolean;
+  isAuthenticated: boolean;
+  isConfigured: boolean;
+  login: (email: string, password: string) => Promise<User>;
+  loginWithGoogle: () => Promise<User>;
+  register: (name: string, email: string, password: string) => Promise<User>;
+  resetPassword: (email: string) => Promise<void>;
+  updateProfile: (name: string) => Promise<User>;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function fallbackUserFromFirebase(fbUser: FirebaseUser, nameOverride?: string): User {
+  const email = fbUser.email ?? "";
+  const fallbackName =
+    nameOverride?.trim() ||
+    fbUser.displayName?.trim() ||
+    (email.includes("@") ? email.split("@")[0] : "User") ||
+    "User";
+  const now = new Date().toISOString();
+
+  return {
+    id: fbUser.uid,
+    name: fallbackName,
+    email,
+    photoUrl: fbUser.photoURL ?? null,
+    createdAt: fbUser.metadata.creationTime ?? now,
+    updatedAt: now,
+  };
+}
+
+function requireFirebaseAuth() {
+  const auth = getFirebaseAuth();
+  if (!auth) {
+    throw new Error(
+      "Firebase belum dikonfigurasi. Lengkapi variabel VITE_FIREBASE_* di frontend/.env.",
+    );
+  }
+  return auth;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-	const [user, setUser] = useState<User | null>(null);
-	const [token, setToken] = useState<string | null>(null);
-	const [loading, setLoading] = useState(true);
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
 
-	const clearSession = useCallback(() => {
-		setToken(null);
-		setUser(null);
-	}, []);
+  const clearSession = useCallback(() => {
+    setTokenProvider(null);
+    setFirebaseUser(null);
+    setUser(null);
+  }, []);
 
-	useEffect(() => {
-		setUnauthorizedHandler(() => {
-			try {
-				void signOut(getFirebaseAuth())
-					.catch(() => undefined)
-					.finally(clearSession);
-			} catch {
-				clearSession();
-			}
-		});
-		return () => setUnauthorizedHandler(null);
-	}, [clearSession]);
+  useEffect(() => {
+    const auth = getFirebaseAuth();
+    if (!auth) {
+      setLoading(false);
+      return;
+    }
 
-	useEffect(() => {
-		let active = true;
-		let unsubscribe = () => {};
-		try {
-			const auth = getFirebaseAuth();
-			unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-				if (!firebaseUser) {
-					if (active) {
-						clearSession();
-						setLoading(false);
-					}
-					return;
-				}
+    setUnauthorizedHandler(() => {
+      void signOut(auth).catch(() => undefined);
+    });
 
-				try {
-					const [idToken, profile] = await Promise.all([
-						firebaseUser.getIdToken(),
-						authApi.me(),
-					]);
-					if (active) {
-						setToken(idToken);
-						setUser(profile);
-					}
-				} catch {
-					await signOut(auth).catch(() => undefined);
-					if (active) clearSession();
-				} finally {
-					if (active) setLoading(false);
-				}
-			});
-		} catch {
-			if (active) setLoading(false);
-		}
+    const unsubscribe = onIdTokenChanged(auth, async (fbUser) => {
+      if (!fbUser) {
+        clearSession();
+        setLoading(false);
+        return;
+      }
 
-		return () => {
-			active = false;
-			unsubscribe();
-		};
-	}, [clearSession]);
+      setTokenProvider(() => fbUser.getIdToken());
+      setFirebaseUser(fbUser);
 
-	const login = useCallback(async (email: string, password: string) => {
-		const auth = getFirebaseAuth();
-		const credential = await signInWithEmailAndPassword(auth, email, password);
-		try {
-			const [idToken, profile] = await Promise.all([
-				credential.user.getIdToken(),
-				authApi.sync(),
-			]);
-			setToken(idToken);
-			setUser(profile);
-			return profile;
-		} catch (error) {
-			await signOut(auth).catch(() => undefined);
-			throw error;
-		}
-	}, []);
+      try {
+        const synced = await authApi.me();
+        setUser(synced);
+      } catch {
+        // Tetap gunakan info dari Firebase Auth jika backend sementara belum aktif.
+        setUser(fallbackUserFromFirebase(fbUser));
+      } finally {
+        setLoading(false);
+      }
+    });
 
-	const register = useCallback(async (name: string, email: string, password: string) => {
-		const auth = getFirebaseAuth();
-		const credential = await createUserWithEmailAndPassword(auth, email, password);
-		try {
-			await updateFirebaseProfile(credential.user, { displayName: name });
-			const [idToken, profile] = await Promise.all([
-				credential.user.getIdToken(),
-				authApi.sync(name),
-			]);
-			setToken(idToken);
-			setUser(profile);
-			return profile;
-		} catch (error) {
-			await signOut(auth).catch(() => undefined);
-			throw error;
-		}
-	}, []);
+    return () => {
+      unsubscribe();
+      setUnauthorizedHandler(null);
+    };
+  }, [clearSession]);
 
-	const updateProfile = useCallback(async (name: string) => {
-		const updated = await authApi.updateMe(name);
-		setUser(updated);
-		return updated;
-	}, []);
+  const syncWithBackend = useCallback(async (fbUser: FirebaseUser, name?: string) => {
+    setTokenProvider(() => fbUser.getIdToken(true));
+    setFirebaseUser(fbUser);
+    try {
+      const synced = await authApi.syncProfile(name);
+      setUser(synced);
+      return synced;
+    } catch {
+      const fallback = fallbackUserFromFirebase(fbUser, name);
+      setUser(fallback);
+      return fallback;
+    }
+  }, []);
 
-	const logout = useCallback(async () => {
-		const auth = getFirebaseAuth();
-		try {
-			if (auth.currentUser) {
-				await authApi.logout();
-			}
-		} catch {
-			// Ignore network errors during logout.
-		} finally {
-			await signOut(auth).catch(() => undefined);
-			clearSession();
-		}
-	}, [clearSession]);
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const auth = requireFirebaseAuth();
+      const cred = await signInWithEmailAndPassword(auth, email, password);
+      return syncWithBackend(cred.user);
+    },
+    [syncWithBackend],
+  );
 
-	const value = useMemo<AuthContextValue>(
-		() => ({
-			user,
-			token,
-			loading,
-			isAuthenticated: !!user && !!token,
-			login,
-			register,
-			updateProfile,
-			logout,
-		}),
-		[user, token, loading, login, register, updateProfile, logout],
-	);
+  const loginWithGoogle = useCallback(async () => {
+    const auth = requireFirebaseAuth();
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    const cred = await signInWithPopup(auth, provider);
+    return syncWithBackend(cred.user);
+  }, [syncWithBackend]);
 
-	return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  const register = useCallback(
+    async (name: string, email: string, password: string) => {
+      const auth = requireFirebaseAuth();
+      const cleanName = name.trim();
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      if (cleanName) {
+        await updateFirebaseProfile(cred.user, { displayName: cleanName });
+      }
+      return syncWithBackend(cred.user, cleanName);
+    },
+    [syncWithBackend],
+  );
+
+  const resetPassword = useCallback(async (email: string) => {
+    const auth = requireFirebaseAuth();
+    await sendPasswordResetEmail(auth, email.trim().toLowerCase());
+  }, []);
+
+  const updateProfile = useCallback(async (name: string) => {
+    const auth = requireFirebaseAuth();
+    const cleanName = name.trim();
+    if (auth.currentUser) {
+      await updateFirebaseProfile(auth.currentUser, { displayName: cleanName });
+    }
+    const updated = await authApi.updateMe(cleanName);
+    setUser(updated);
+    return updated;
+  }, []);
+
+  const logout = useCallback(async () => {
+    const auth = getFirebaseAuth();
+    try {
+      if (auth?.currentUser) {
+        await authApi.logout().catch(() => undefined);
+        await signOut(auth);
+      }
+    } finally {
+      clearSession();
+    }
+  }, [clearSession]);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      firebaseUser,
+      loading,
+      isAuthenticated: !!firebaseUser && !!user,
+      isConfigured: isFirebaseConfigured,
+      login,
+      loginWithGoogle,
+      register,
+      resetPassword,
+      updateProfile,
+      logout,
+    }),
+    [
+      user,
+      firebaseUser,
+      loading,
+      login,
+      loginWithGoogle,
+      register,
+      resetPassword,
+      updateProfile,
+      logout,
+    ],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
-	const ctx = useContext(AuthContext);
-	if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
-	return ctx;
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
+  return ctx;
 }

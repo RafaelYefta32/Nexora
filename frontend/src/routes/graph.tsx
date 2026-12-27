@@ -17,12 +17,12 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/graph")({
   head: () => ({
     meta: [
-      { title: "Knowledge Graph — KnowledgeHub" },
+      { title: "Knowledge Graph — Nexora" },
       {
         name: "description",
         content: "An interactive map of your notes and the relationships between them.",
       },
-      { property: "og:title", content: "Knowledge Graph — KnowledgeHub" },
+      { property: "og:title", content: "Knowledge Graph — Nexora" },
       { property: "og:description", content: "Drag, zoom, filter and search your knowledge map." },
     ],
   }),

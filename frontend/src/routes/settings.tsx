@@ -15,9 +15,9 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/settings")({
   head: () => ({
     meta: [
-      { title: "Settings — KnowledgeHub" },
+      { title: "Settings — Nexora" },
       { name: "description", content: "Theme, editor preferences and workspace information." },
-      { property: "og:title", content: "Settings — KnowledgeHub" },
+      { property: "og:title", content: "Settings — Nexora" },
       { property: "og:description", content: "Tune the appearance and behaviour of your workspace." },
     ],
   }),

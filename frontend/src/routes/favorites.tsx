@@ -5,9 +5,9 @@ import { useKnowledge } from "@/lib/store";
 export const Route = createFileRoute("/favorites")({
   head: () => ({
     meta: [
-      { title: "Favorites — KnowledgeHub" },
+      { title: "Favorites — Nexora" },
       { name: "description", content: "The notes you starred for quick access." },
-      { property: "og:title", content: "Favorites — KnowledgeHub" },
+      { property: "og:title", content: "Favorites — Nexora" },
       { property: "og:description", content: "Your starred notes, always one click away." },
     ],
   }),

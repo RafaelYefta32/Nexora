@@ -1,27 +1,37 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Eye, EyeOff, Loader2, Sparkles, UserPlus } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Loader2, Sparkles, UserPlus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth";
-import { ApiError } from "@/lib/api";
-import { getFirebaseAuthErrorMessage } from "@/lib/firebase";
+import { mapFirebaseAuthError, missingFirebaseConfigKeys } from "@/lib/firebase";
 
 export const Route = createFileRoute("/register")({
   head: () => ({
     meta: [
       { title: "Daftar — KnowledgeHub" },
-      { name: "description", content: "Buat akun KnowledgeHub baru untuk mulai menyimpan catatan." },
+      { name: "description", content: "Buat akun KnowledgeHub baru dengan Firebase Auth." },
     ],
   }),
   component: RegisterPage,
 });
 
+function GoogleIcon() {
+  return (
+    <svg className="size-4" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
+      />
+    </svg>
+  );
+}
+
 function RegisterPage() {
   const navigate = useNavigate();
-  const { register } = useAuth();
+  const { register, loginWithGoogle, isConfigured } = useAuth();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -29,7 +39,10 @@ function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const busy = submitting || googleSubmitting;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -61,13 +74,23 @@ function RegisterPage() {
       toast.success(`Akun berhasil dibuat. Halo, ${user.name}!`);
       await navigate({ to: "/" });
     } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message);
-      } else {
-        setError(getFirebaseAuthErrorMessage(err));
-      }
+      setError(mapFirebaseAuthError(err));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleGoogleRegister = async () => {
+    setError(null);
+    setGoogleSubmitting(true);
+    try {
+      const user = await loginWithGoogle();
+      toast.success(`Selamat datang, ${user.name}!`);
+      await navigate({ to: "/" });
+    } catch (err) {
+      setError(mapFirebaseAuthError(err));
+    } finally {
+      setGoogleSubmitting(false);
     }
   };
 
@@ -89,10 +112,20 @@ function RegisterPage() {
           </p>
         </div>
 
-        <form
-          onSubmit={(e) => void handleSubmit(e)}
-          className="space-y-4 rounded-2xl border border-border bg-card p-6 shadow-[var(--shadow-soft)] sm:p-8"
-        >
+        <div className="space-y-4 rounded-2xl border border-border bg-card p-6 shadow-[var(--shadow-soft)] sm:p-8">
+          {!isConfigured && (
+            <div
+              role="alert"
+              className="flex gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
+            >
+              <AlertCircle className="mt-0.5 size-4 shrink-0" />
+              <p>
+                Konfigurasi Firebase belum lengkap di <code>frontend/.env</code> (kurang:{" "}
+                {missingFirebaseConfigKeys.join(", ")}). Lihat <code>frontend/.env.example</code>.
+              </p>
+            </div>
+          )}
+
           {error && (
             <div
               role="alert"
@@ -102,82 +135,104 @@ function RegisterPage() {
             </div>
           )}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="register-name">Nama</Label>
-            <Input
-              id="register-name"
-              type="text"
-              autoComplete="name"
-              placeholder="Nama lengkap Anda"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              disabled={submitting}
-              required
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="register-email">Email</Label>
-            <Input
-              id="register-email"
-              type="email"
-              autoComplete="email"
-              placeholder="nama@email.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              disabled={submitting}
-              required
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="register-password">Password</Label>
-            <div className="relative">
+          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="register-name">Nama</Label>
               <Input
-                id="register-password"
-                type={showPassword ? "text" : "password"}
-                autoComplete="new-password"
-                placeholder="Minimal 6 karakter"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                disabled={submitting}
-                className="pr-10"
+                id="register-name"
+                type="text"
+                autoComplete="name"
+                placeholder="Nama lengkap Anda"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                disabled={busy}
                 required
               />
-              <button
-                type="button"
-                aria-label={showPassword ? "Sembunyikan password" : "Lihat password"}
-                onClick={() => setShowPassword((v) => !v)}
-                className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              >
-                {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="register-email">Email</Label>
+              <Input
+                id="register-email"
+                type="email"
+                autoComplete="email"
+                placeholder="nama@email.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={busy}
+                required
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="register-password">Password</Label>
+              <div className="relative">
+                <Input
+                  id="register-password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  placeholder="Minimal 6 karakter"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={busy}
+                  className="pr-10"
+                  required
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? "Sembunyikan password" : "Lihat password"}
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="register-confirm-password">Konfirmasi password</Label>
+              <Input
+                id="register-confirm-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                placeholder="Ulangi password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                disabled={busy}
+                required
+              />
+            </div>
+
+            <Button type="submit" className="w-full" disabled={busy || !isConfigured}>
+              {submitting ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <UserPlus className="size-4" />
+              )}
+              {submitting ? "Membuat akun…" : "Daftar"}
+            </Button>
+          </form>
+
+          <div className="relative py-1">
+            <div className="absolute inset-0 flex items-center">
+              <span className="w-full border-t border-border" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-card px-2 text-muted-foreground">atau</span>
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="register-confirm-password">Konfirmasi password</Label>
-            <Input
-              id="register-confirm-password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="new-password"
-              placeholder="Ulangi password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              disabled={submitting}
-              required
-            />
-          </div>
-
-          <Button type="submit" className="w-full" disabled={submitting}>
-            {submitting ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <UserPlus className="size-4" />
-            )}
-            {submitting ? "Membuat akun…" : "Daftar"}
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            disabled={busy || !isConfigured}
+            onClick={() => void handleGoogleRegister()}
+          >
+            {googleSubmitting ? <Loader2 className="size-4 animate-spin" /> : <GoogleIcon />}
+            {googleSubmitting ? "Menghubungkan…" : "Daftar dengan Google"}
           </Button>
-        </form>
+        </div>
 
         <p className="text-center text-sm text-muted-foreground">
           Sudah punya akun?{" "}

@@ -160,21 +160,10 @@ function SidebarBody({
         {!collapsed && (
           <div className="min-w-0 flex-1">
             <p className="truncate font-serif text-base font-semibold text-sidebar-foreground">
-              KnowledgeHub
+              Nexora
             </p>
-            <p className="truncate text-[0.7rem] text-muted-foreground">Personal knowledge base</p>
+            <p className="truncate text-[0.7rem] text-muted-foreground">Personal Knowledge Management</p>
           </div>
-        )}
-        {onToggle && !collapsed && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7"
-            onClick={onToggle}
-            aria-label="Collapse sidebar"
-          >
-            <ChevronLeft className="size-4" />
-          </Button>
         )}
       </div>
 

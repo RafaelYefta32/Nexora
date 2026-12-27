@@ -36,9 +36,9 @@ import type { Folder, ID } from "@/lib/types";
 export const Route = createFileRoute("/folders")({
   head: () => ({
     meta: [
-      { title: "Folders — KnowledgeHub" },
+      { title: "Folders — Nexora" },
       { name: "description", content: "Organise notes into nested folders and manage your structure." },
-      { property: "og:title", content: "Folders — KnowledgeHub" },
+      { property: "og:title", content: "Folders — Nexora" },
       { property: "og:description", content: "Create, rename, nest and delete folders." },
     ],
   }),

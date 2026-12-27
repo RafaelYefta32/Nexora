@@ -20,9 +20,9 @@ const COLORS = ["#4a9bb0", "#4a6db0", "#8a4ab0", "#b04a8a", "#7a9b4a", "#b0764a"
 export const Route = createFileRoute("/tags")({
   head: () => ({
     meta: [
-      { title: "Tags — KnowledgeHub" },
+      { title: "Tags — Nexora" },
       { name: "description", content: "Create, recolour and remove the tags that cut across your notes." },
-      { property: "og:title", content: "Tags — KnowledgeHub" },
+      { property: "og:title", content: "Tags — Nexora" },
       { property: "og:description", content: "Manage the tag vocabulary of your knowledge base." },
     ],
   }),

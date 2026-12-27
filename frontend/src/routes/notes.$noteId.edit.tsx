@@ -6,9 +6,9 @@ import { useKnowledge } from "@/lib/store";
 export const Route = createFileRoute("/notes/$noteId/edit")({
   head: () => ({
     meta: [
-      { title: "Edit Note — KnowledgeHub" },
+      { title: "Edit Note — Nexora" },
       { name: "description", content: "Edit a note's content, folder, tags and relationships." },
-      { property: "og:title", content: "Edit Note — KnowledgeHub" },
+      { property: "og:title", content: "Edit Note — Nexora" },
       { property: "og:description", content: "Update markdown content, tags and note relationships." },
     ],
   }),

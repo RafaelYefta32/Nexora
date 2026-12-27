@@ -12,9 +12,9 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/notes/$noteId/")({
   head: () => ({
     meta: [
-      { title: "Note — KnowledgeHub" },
+      { title: "Note — Nexora" },
       { name: "description", content: "Read a note, its tags and its related notes." },
-      { property: "og:title", content: "Note — KnowledgeHub" },
+      { property: "og:title", content: "Note — Nexora" },
       { property: "og:description", content: "Read a note, its tags and its related notes." },
     ],
   }),

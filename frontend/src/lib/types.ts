@@ -6,14 +6,9 @@ export interface User {
   id: ID;
   name: string;
   email: string;
+  photoUrl?: string | null;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface AuthResponse {
-  token: string;
-  user: User;
-  message?: string;
 }
 
 export interface NoteRelation {

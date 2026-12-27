@@ -15,6 +15,7 @@ interface BackendUser {
   id: string;
   name: string;
   email: string;
+  photo_url?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -75,6 +76,7 @@ function mapUser(u: BackendUser): User {
     id: u.id,
     name: u.name,
     email: u.email,
+    photoUrl: u.photo_url ?? null,
     createdAt: u.created_at,
     updatedAt: u.updated_at,
   };
@@ -138,10 +140,10 @@ function mapRelationsToBackend(relations: Note["relations"]): BackendNoteRelatio
 }
 
 export const authApi = {
-  sync: async (name?: string): Promise<User> => {
+  syncProfile: async (name?: string): Promise<User> => {
     const res = await request<{ user: BackendUser }>("/auth/sync", {
       method: "POST",
-      ...(name ? { body: JSON.stringify({ name }) } : {}),
+      body: JSON.stringify(name ? { name } : {}),
     });
     return mapUser(res.user);
   },
@@ -347,3 +349,4 @@ export const restApi = {
 };
 
 export type RestApi = typeof restApi;
+

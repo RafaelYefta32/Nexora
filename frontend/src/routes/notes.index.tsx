@@ -11,12 +11,12 @@ export const Route = createFileRoute("/notes/")({
   },
   head: () => ({
     meta: [
-      { title: "All Notes — KnowledgeHub" },
+      { title: "All Notes — Nexora" },
       {
         name: "description",
         content: "Browse, search, filter and sort every note in your personal knowledge base.",
       },
-      { property: "og:title", content: "All Notes — KnowledgeHub" },
+      { property: "og:title", content: "All Notes — Nexora" },
       {
         property: "og:description",
         content: "Search, filter by folder or tag, and switch between grid and list views.",

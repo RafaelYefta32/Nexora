@@ -20,9 +20,9 @@ import type { Note } from "@/lib/types";
 export const Route = createFileRoute("/trash")({
   head: () => ({
     meta: [
-      { title: "Recently Deleted — KnowledgeHub" },
+      { title: "Recently Deleted — Nexora" },
       { name: "description", content: "Restore deleted notes or remove them permanently." },
-      { property: "og:title", content: "Recently Deleted — KnowledgeHub" },
+      { property: "og:title", content: "Recently Deleted — Nexora" },
       { property: "og:description", content: "Restore deleted notes or remove them permanently." },
     ],
   }),

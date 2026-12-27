@@ -1,5 +1,3 @@
-import { getCurrentIdToken } from "../firebase";
-
 /**
  * HTTP client shared by the REST API layer.
  *
@@ -17,7 +15,14 @@ export function delay<T>(value: T, ms: number = MOCK_LATENCY): Promise<T> {
   return new Promise((resolve) => setTimeout(() => resolve(value), ms));
 }
 
+type TokenProvider = () => Promise<string | null>;
+
+let tokenProvider: TokenProvider | null = null;
 let unauthorizedHandler: (() => void) | null = null;
+
+export function setTokenProvider(provider: TokenProvider | null) {
+  tokenProvider = provider;
+}
 
 export function setUnauthorizedHandler(handler: (() => void) | null) {
   unauthorizedHandler = handler;
@@ -35,7 +40,7 @@ export class ApiError extends Error {
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = await getCurrentIdToken().catch(() => null);
+  const token = tokenProvider ? await tokenProvider() : null;
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...((init?.headers as Record<string, string> | undefined) ?? {}),

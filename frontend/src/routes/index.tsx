@@ -20,13 +20,13 @@ import { formatRelative, greeting } from "@/lib/format";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Dashboard — KnowledgeHub" },
+      { title: "Dashboard — Nexora" },
       {
         name: "description",
         content:
           "Your knowledge overview: recently updated notes, learning progress and workspace activity.",
       },
-      { property: "og:title", content: "Dashboard — KnowledgeHub" },
+      { property: "og:title", content: "Dashboard — Nexora" },
       {
         property: "og:description",
         content: "Track what you've captured, what you're learning and what changed recently.",
