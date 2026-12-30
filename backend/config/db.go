@@ -53,6 +53,16 @@ func parseCredentialsJSON(raw string) ([]byte, string, error) {
 	return credBytes, strings.TrimSpace(meta.ProjectID), nil
 }
 
+func looksLikeInlineCredentials(raw string) bool {
+	trimmed := strings.TrimSpace(raw)
+	if len(trimmed) >= 2 &&
+		((trimmed[0] == '"' && trimmed[len(trimmed)-1] == '"') ||
+			(trimmed[0] == '\'' && trimmed[len(trimmed)-1] == '\'')) {
+		trimmed = strings.TrimSpace(trimmed[1 : len(trimmed)-1])
+	}
+	return strings.HasPrefix(trimmed, "{") || len(trimmed) > 260
+}
+
 // ConnectDBErr menginisialisasi klien Firestore dan Firebase Auth secara aman (idempotent).
 // Mendukung FIREBASE_CREDENTIALS_JSON (untuk Vercel/cloud), FIREBASE_CREDENTIALS_FILE (lokal),
 // maupun emulator lokal.
@@ -72,6 +82,12 @@ func ConnectDBErr() error {
 	emulatorHost := strings.TrimSpace(os.Getenv("FIRESTORE_EMULATOR_HOST"))
 	authEmulatorHost := strings.TrimSpace(os.Getenv("FIREBASE_AUTH_EMULATOR_HOST"))
 
+	// Jika isi JSON ditempel ke FIREBASE_CREDENTIALS_FILE, proses otomatis sebagai JSON inline.
+	if credJSON == "" && credFile != "" && looksLikeInlineCredentials(credFile) {
+		credJSON = credFile
+		credFile = ""
+	}
+
 	var opts []option.ClientOption
 	if credJSON != "" && (emulatorHost == "" || authEmulatorHost == "") {
 		credBytes, detectedProjectID, err := parseCredentialsJSON(credJSON)
@@ -84,7 +100,7 @@ func ConnectDBErr() error {
 		opts = append(opts, option.WithCredentialsJSON(credBytes))
 	} else if credFile != "" && (emulatorHost == "" || authEmulatorHost == "") {
 		if _, err := os.Stat(credFile); err != nil {
-			return fmt.Errorf("file kredensial %q tidak ditemukan (gunakan FIREBASE_CREDENTIALS_JSON saat deploy di Vercel)", credFile)
+			return fmt.Errorf("file kredensial tidak ditemukan di path %q (gunakan FIREBASE_CREDENTIALS_JSON saat deploy di Vercel)", credFile)
 		}
 		opts = append(opts, option.WithCredentialsFile(credFile))
 	}
