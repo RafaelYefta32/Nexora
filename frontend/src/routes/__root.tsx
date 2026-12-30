@@ -15,6 +15,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { AppShell } from "@/components/app-shell";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { PreferencesProvider } from "@/lib/preferences";
 import { KnowledgeProvider } from "@/lib/store";
 import { ThemeProvider } from "@/lib/theme";
 import { Toaster } from "@/components/ui/sonner";
@@ -85,14 +86,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "KnowledgeHub — Personal Knowledge Management" },
+      { title: "Nexora — Personal Knowledge Management" },
       {
         name: "description",
         content:
-          "KnowledgeHub is a calm personal knowledge base for notes, folders, tags and an interactive knowledge graph.",
+          "Nexora is a calm personal knowledge base for notes, folders, tags and an interactive knowledge graph.",
       },
       { name: "author", content: "Rafael" },
-      { property: "og:title", content: "KnowledgeHub — Personal Knowledge Management" },
+      { property: "og:title", content: "Nexora — Personal Knowledge Management" },
       {
         property: "og:description",
         content: "Capture, link and explore what you learn about software, systems and AI.",
@@ -176,15 +177,17 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <AuthProvider>
-          <KnowledgeProvider>
-            <AuthGate>
-              {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-              <Outlet />
-            </AuthGate>
-            <Toaster position="bottom-right" />
-          </KnowledgeProvider>
-        </AuthProvider>
+        <PreferencesProvider>
+          <AuthProvider>
+            <KnowledgeProvider>
+              <AuthGate>
+                {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+                <Outlet />
+              </AuthGate>
+              <Toaster position="bottom-right" />
+            </KnowledgeProvider>
+          </AuthProvider>
+        </PreferencesProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );

@@ -36,10 +36,7 @@ export function CommandPalette({ open, onOpenChange }: Props) {
   };
 
   return (
-    <CommandDialog
-      open={open}
-      onOpenChange={onOpenChange}
-    >
+    <CommandDialog open={open} onOpenChange={onOpenChange}>
       <CommandInput placeholder="Search notes, folders, tags or actions…" />
       <CommandList>
         <CommandEmpty>No results found.</CommandEmpty>
@@ -80,7 +77,9 @@ export function CommandPalette({ open, onOpenChange }: Props) {
             <CommandItem
               key={note.id}
               value={`${note.title} ${note.summary}`}
-              onSelect={() => go(() => navigate({ to: "/notes/$noteId", params: { noteId: note.id } }))}
+              onSelect={() =>
+                go(() => navigate({ to: "/notes/$noteId", params: { noteId: note.id } }))
+              }
             >
               <FileText className="mr-2 size-4 text-muted-foreground" />
               <span className="truncate">{note.title}</span>

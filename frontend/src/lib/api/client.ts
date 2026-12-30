@@ -5,8 +5,17 @@
  * during development. Override with `VITE_API_URL` (e.g. `https://api.example.com/api/v1`).
  */
 
+function resolveApiBaseUrl(raw: string | undefined): string {
+  const trimmed = raw?.trim().replace(/\/+$/, "");
+  if (!trimmed) return "/api/v1";
+  if (trimmed.endsWith("/api/v1")) return trimmed;
+  if (trimmed.endsWith("/api")) return `${trimmed}/v1`;
+  if (/^https?:\/\//i.test(trimmed)) return `${trimmed}/api/v1`;
+  return trimmed;
+}
+
 const configuredBase = import.meta.env["VITE_API_URL"] as string | undefined;
-export const API_BASE_URL = (configuredBase?.trim() || "/api/v1").replace(/\/+$/, "");
+export const API_BASE_URL = resolveApiBaseUrl(configuredBase);
 
 /** Simulated network latency for the legacy mock layer, in ms. */
 export const MOCK_LATENCY = 220;

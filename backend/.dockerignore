@@ -1,0 +1,5 @@
+.env
+.vercel
+*serviceAccount*.json
+*firebase-adminsdk*.json
+*.exe

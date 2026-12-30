@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { usePreferences } from "@/lib/preferences";
 import { useKnowledge } from "@/lib/store";
 import { useTheme, type ThemeMode } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -18,7 +19,10 @@ export const Route = createFileRoute("/settings")({
       { title: "Settings — Nexora" },
       { name: "description", content: "Theme, editor preferences and workspace information." },
       { property: "og:title", content: "Settings — Nexora" },
-      { property: "og:description", content: "Tune the appearance and behaviour of your workspace." },
+      {
+        property: "og:description",
+        content: "Tune the appearance and behaviour of your workspace.",
+      },
     ],
   }),
   component: SettingsPage,
@@ -28,12 +32,10 @@ function SettingsPage() {
   const navigate = useNavigate();
   const { theme, setTheme } = useTheme();
   const { user, updateProfile, logout } = useAuth();
+  const { autosaveDrafts, livePreview, confirmBeforeDelete, setPreference } = usePreferences();
   const { activeNotes, folders, tags, trashedNotes } = useKnowledge();
   const [name, setName] = useState(user?.name ?? "");
   const [savingProfile, setSavingProfile] = useState(false);
-  const [autosave, setAutosave] = useState(true);
-  const [preview, setPreview] = useState(true);
-  const [confirmDelete, setConfirmDelete] = useState(true);
 
   useEffect(() => {
     if (user?.name) setName(user.name);
@@ -71,7 +73,9 @@ function SettingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header>
-        <h1 className="font-serif text-3xl font-semibold tracking-tight text-foreground">Settings</h1>
+        <h1 className="font-serif text-3xl font-semibold tracking-tight text-foreground">
+          Settings
+        </h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Kelola akun, tampilan, dan preferensi workspace Anda.
         </p>
@@ -129,30 +133,34 @@ function SettingsPage() {
         <h2 className="font-serif text-lg font-semibold text-foreground">Editor</h2>
         {[
           {
+            key: "autosaveDrafts" as const,
             label: "Autosave drafts",
-            desc: "Save while you type (local indicator)",
-            value: autosave,
-            set: setAutosave,
+            desc: "Automatically save unsaved drafts in this browser",
+            value: autosaveDrafts,
           },
           {
+            key: "livePreview" as const,
             label: "Live markdown preview",
-            desc: "Show the preview tab by default",
-            value: preview,
-            set: setPreview,
+            desc: "Show side-by-side markdown preview in the editor",
+            value: livePreview,
           },
           {
+            key: "confirmBeforeDelete" as const,
             label: "Confirm before deleting",
-            desc: "Ask before moving a note to trash",
-            value: confirmDelete,
-            set: setConfirmDelete,
+            desc: "Ask before moving a note to Recently Deleted",
+            value: confirmBeforeDelete,
           },
         ].map((row) => (
-          <div key={row.label} className="flex items-center justify-between gap-4">
+          <div key={row.key} className="flex items-center justify-between gap-4">
             <div>
               <p className="text-sm font-medium text-foreground">{row.label}</p>
               <p className="text-xs text-muted-foreground">{row.desc}</p>
             </div>
-            <Switch checked={row.value} onCheckedChange={row.set} aria-label={row.label} />
+            <Switch
+              checked={row.value}
+              onCheckedChange={(checked) => setPreference(row.key, checked)}
+              aria-label={row.label}
+            />
           </div>
         ))}
       </section>

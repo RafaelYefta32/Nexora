@@ -8,38 +8,65 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func allowedOrigins() map[string]bool {
-	raw := strings.TrimSpace(os.Getenv("ALLOWED_ORIGINS"))
-	if raw == "" {
-		return map[string]bool{
-			"http://localhost:3000": true,
-			"http://localhost:5173": true,
-			"http://127.0.0.1:3000": true,
-			"http://127.0.0.1:5173": true,
-		}
+func normalizeOrigin(origin string) string {
+	return strings.TrimRight(strings.TrimSpace(origin), "/")
+}
+
+func isLocalDevOrigin(origin string) bool {
+	return strings.HasPrefix(origin, "http://localhost:") ||
+		strings.HasPrefix(origin, "http://127.0.0.1:") ||
+		origin == "http://localhost" ||
+		origin == "http://127.0.0.1"
+}
+
+func matchWildcardOrigin(pattern, origin string) bool {
+	idx := strings.Index(pattern, "*")
+	if idx == -1 {
+		return pattern == origin
+	}
+	prefix := pattern[:idx]
+	suffix := pattern[idx+1:]
+	return strings.HasPrefix(origin, prefix) &&
+		strings.HasSuffix(origin, suffix) &&
+		len(origin) >= len(prefix)+len(suffix)
+}
+
+func IsOriginAllowed(origin string) bool {
+	cleanOrigin := normalizeOrigin(origin)
+	if cleanOrigin == "" {
+		return false
 	}
 
-	origins := make(map[string]bool)
+	raw := strings.TrimSpace(os.Getenv("ALLOWED_ORIGINS"))
+	if raw == "" {
+		return isLocalDevOrigin(cleanOrigin)
+	}
+
 	for _, part := range strings.Split(raw, ",") {
-		origin := strings.TrimSpace(part)
-		if origin != "" {
-			origins[origin] = true
+		pattern := normalizeOrigin(part)
+		if pattern == "" {
+			continue
+		}
+		if pattern == "*" || matchWildcardOrigin(pattern, cleanOrigin) {
+			return true
 		}
 	}
-	return origins
+	return false
+}
+
+func ApplyCORSHeaders(w http.ResponseWriter, origin string) {
+	if IsOriginAllowed(origin) {
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Set("Vary", "Origin")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+	}
 }
 
 func CORS() gin.HandlerFunc {
-	origins := allowedOrigins()
-
 	return func(c *gin.Context) {
 		origin := c.GetHeader("Origin")
-		if origin != "" && (origins["*"] || origins[origin]) {
-			c.Header("Access-Control-Allow-Origin", origin)
-			c.Header("Vary", "Origin")
-			c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type")
-		}
+		ApplyCORSHeaders(c.Writer, origin)
 
 		if c.Request.Method == http.MethodOptions {
 			c.AbortWithStatus(http.StatusNoContent)

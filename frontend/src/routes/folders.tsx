@@ -1,18 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronRight, FolderIcon, FolderPlus, Pencil, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,6 +12,17 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -30,14 +30,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ApiError } from "@/lib/api";
 import { useKnowledge } from "@/lib/store";
 import type { Folder, ID } from "@/lib/types";
+
+const FOLDER_COLORS = ["#6f8f7d", "#6f8aa3", "#8a7fa3", "#a3856f", "#a39b6f", "#4a9bb0", "#b04a8a"];
 
 export const Route = createFileRoute("/folders")({
   head: () => ({
     meta: [
       { title: "Folders — Nexora" },
-      { name: "description", content: "Organise notes into nested folders and manage your structure." },
+      {
+        name: "description",
+        content: "Organise notes into nested folders and manage your structure.",
+      },
       { property: "og:title", content: "Folders — Nexora" },
       { property: "og:description", content: "Create, rename, nest and delete folders." },
     ],
@@ -45,12 +51,64 @@ export const Route = createFileRoute("/folders")({
   component: FoldersPage,
 });
 
+function collectInvalidParentIds(rootId: ID, allFolders: Folder[]): Set<ID> {
+  const out = new Set<ID>([rootId]);
+  const walk = (parentId: ID) => {
+    for (const f of allFolders) {
+      if (f.parentId === parentId && !out.has(f.id)) {
+        out.add(f.id);
+        walk(f.id);
+      }
+    }
+  };
+  walk(rootId);
+  return out;
+}
+
+function ColorPicker({ value, onChange }: { value: string; onChange: (color: string) => void }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {FOLDER_COLORS.map((c) => (
+        <button
+          key={c}
+          type="button"
+          aria-label={`Colour ${c}`}
+          aria-pressed={value === c}
+          onClick={() => onChange(c)}
+          className="size-7 rounded-full border-2 transition-transform hover:scale-105"
+          style={{
+            backgroundColor: c,
+            borderColor: value === c ? "var(--foreground)" : "transparent",
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 function FolderRow({ folder, depth }: { folder: Folder; depth: number }) {
-  const { childFolders, noteCountForFolder, renameFolder, deleteFolder } = useKnowledge();
-  const [renaming, setRenaming] = useState(false);
+  const { folders, childFolders, noteCountForFolder, updateFolder, deleteFolder } = useKnowledge();
+  const [editing, setEditing] = useState(false);
   const [name, setName] = useState(folder.name);
+  const [parentId, setParentId] = useState<ID | "none">(folder.parentId ?? "none");
+  const [color, setColor] = useState(folder.color);
+  const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const children = childFolders(folder.id);
+
+  const validParents = useMemo(() => {
+    const blocked = collectInvalidParentIds(folder.id, folders);
+    return folders.filter((f) => !blocked.has(f.id));
+  }, [folder.id, folders]);
+
+  const handleOpenEdit = (open: boolean) => {
+    if (open) {
+      setName(folder.name);
+      setParentId(folder.parentId ?? "none");
+      setColor(folder.color);
+    }
+    setEditing(open);
+  };
 
   return (
     <>
@@ -65,10 +123,22 @@ function FolderRow({ folder, depth }: { folder: Folder; depth: number }) {
         <span className="text-xs tabular-nums text-muted-foreground">
           {noteCountForFolder(folder.id)} notes
         </span>
-        <Button variant="ghost" size="icon" className="size-8" aria-label="Rename folder" onClick={() => setRenaming(true)}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-8"
+          aria-label="Edit folder"
+          onClick={() => handleOpenEdit(true)}
+        >
           <Pencil className="size-4" />
         </Button>
-        <Button variant="ghost" size="icon" className="size-8" aria-label="Delete folder" onClick={() => setConfirming(true)}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-8"
+          aria-label="Delete folder"
+          onClick={() => setConfirming(true)}
+        >
           <Trash2 className="size-4" />
         </Button>
       </div>
@@ -77,22 +147,63 @@ function FolderRow({ folder, depth }: { folder: Folder; depth: number }) {
         <FolderRow key={c.id} folder={c} depth={depth + 1} />
       ))}
 
-      <Dialog open={renaming} onOpenChange={setRenaming}>
+      <Dialog open={editing} onOpenChange={handleOpenEdit}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Rename folder</DialogTitle>
+            <DialogTitle>Edit folder</DialogTitle>
           </DialogHeader>
-          <Input value={name} onChange={(e) => setName(e.target.value)} aria-label="Folder name" />
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor={`edit-folder-name-${folder.id}`}>Name</Label>
+              <Input
+                id={`edit-folder-name-${folder.id}`}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                aria-label="Folder name"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Parent folder</Label>
+              <Select value={parentId} onValueChange={(v) => setParentId(v as ID | "none")}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Top level</SelectItem>
+                  {validParents.map((f) => (
+                    <SelectItem key={f.id} value={f.id}>
+                      {f.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Colour</Label>
+              <ColorPicker value={color} onChange={setColor} />
+            </div>
+          </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setRenaming(false)}>
+            <Button variant="ghost" onClick={() => setEditing(false)} disabled={saving}>
               Cancel
             </Button>
             <Button
-              disabled={!name.trim()}
+              disabled={!name.trim() || saving}
               onClick={async () => {
-                await renameFolder(folder.id, name.trim());
-                toast.success("Folder renamed");
-                setRenaming(false);
+                setSaving(true);
+                try {
+                  await updateFolder(folder.id, {
+                    name: name.trim(),
+                    parentId: parentId === "none" ? null : parentId,
+                    color,
+                  });
+                  toast.success("Folder updated");
+                  setEditing(false);
+                } catch (err) {
+                  toast.error(err instanceof ApiError ? err.message : "Failed to update folder");
+                } finally {
+                  setSaving(false);
+                }
               }}
             >
               Save
@@ -113,8 +224,12 @@ function FolderRow({ folder, depth }: { folder: Folder; depth: number }) {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={async () => {
-                await deleteFolder(folder.id);
-                toast.success("Folder deleted");
+                try {
+                  await deleteFolder(folder.id);
+                  toast.success("Folder deleted");
+                } catch (err) {
+                  toast.error(err instanceof ApiError ? err.message : "Failed to delete folder");
+                }
               }}
             >
               Delete folder
@@ -131,12 +246,16 @@ function FoldersPage() {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [parentId, setParentId] = useState<ID | "none">("none");
+  const [color, setColor] = useState<string>(FOLDER_COLORS[0]!);
+  const [creating, setCreating] = useState(false);
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-serif text-3xl font-semibold tracking-tight text-foreground">Folders</h1>
+          <h1 className="font-serif text-3xl font-semibold tracking-tight text-foreground">
+            Folders
+          </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {folders.length} folders, nested however you think.
           </p>
@@ -172,19 +291,31 @@ function FoldersPage() {
                   </SelectContent>
                 </Select>
               </div>
+              <div className="space-y-1.5">
+                <Label>Colour</Label>
+                <ColorPicker value={color} onChange={setColor} />
+              </div>
             </div>
             <DialogFooter>
-              <Button variant="ghost" onClick={() => setOpen(false)}>
+              <Button variant="ghost" onClick={() => setOpen(false)} disabled={creating}>
                 Cancel
               </Button>
               <Button
-                disabled={!name.trim()}
+                disabled={!name.trim() || creating}
                 onClick={async () => {
-                  await createFolder(name.trim(), parentId === "none" ? null : parentId);
-                  toast.success("Folder created");
-                  setName("");
-                  setParentId("none");
-                  setOpen(false);
+                  setCreating(true);
+                  try {
+                    await createFolder(name.trim(), parentId === "none" ? null : parentId, color);
+                    toast.success("Folder created");
+                    setName("");
+                    setParentId("none");
+                    setColor(FOLDER_COLORS[0]!);
+                    setOpen(false);
+                  } catch (err) {
+                    toast.error(err instanceof ApiError ? err.message : "Failed to create folder");
+                  } finally {
+                    setCreating(false);
+                  }
                 }}
               >
                 Create
@@ -194,11 +325,19 @@ function FoldersPage() {
         </Dialog>
       </header>
 
-      <div className="space-y-2">
-        {childFolders(null).map((f) => (
-          <FolderRow key={f.id} folder={f} depth={0} />
-        ))}
-      </div>
+      {folders.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-border p-12 text-center">
+          <p className="text-sm text-muted-foreground">
+            No folders yet. Create your first folder to organise your notes.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {childFolders(null).map((f) => (
+            <FolderRow key={f.id} folder={f} depth={0} />
+          ))}
+        </div>
+      )}
 
       <p className="flex items-center gap-1 text-xs text-muted-foreground">
         Tip: select a folder to filter All Notes <ChevronRight className="size-3" />

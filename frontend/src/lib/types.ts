@@ -62,6 +62,7 @@ export interface NoteInput {
   tagIds: ID[];
   relations: NoteRelation[];
   favorite?: boolean;
+  progress?: number;
 }
 
 export type ViewMode = "grid" | "list";

@@ -33,7 +33,9 @@ function AllNotes() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <header>
-        <h1 className="font-serif text-3xl font-semibold tracking-tight text-foreground">All Notes</h1>
+        <h1 className="font-serif text-3xl font-semibold tracking-tight text-foreground">
+          All Notes
+        </h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Everything you've captured, ready to search and organise.
         </p>

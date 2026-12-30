@@ -92,7 +92,8 @@ export function Markdown({ source, className }: { source: string; className?: st
 
     if (line.startsWith("> ")) {
       const body: string[] = [];
-      while (i < lines.length && (lines[i] ?? "").startsWith("> ")) body.push((lines[i++] ?? "").slice(2));
+      while (i < lines.length && (lines[i] ?? "").startsWith("> "))
+        body.push((lines[i++] ?? "").slice(2));
       blocks.push(
         <blockquote
           key={key++}
@@ -106,7 +107,8 @@ export function Markdown({ source, className }: { source: string; className?: st
 
     if (line.trim().startsWith("|")) {
       const rows: string[] = [];
-      while (i < lines.length && (lines[i] ?? "").trim().startsWith("|")) rows.push(lines[i++] ?? "");
+      while (i < lines.length && (lines[i] ?? "").trim().startsWith("|"))
+        rows.push(lines[i++] ?? "");
       const cells = rows
         .filter((r) => !/^\s*\|[\s:|-]+\|\s*$/.test(r))
         .map((r) =>
@@ -194,5 +196,11 @@ export function Markdown({ source, className }: { source: string; className?: st
     );
   }
 
-  return <div className={cn("text-[0.95rem]", className)}>{blocks.map((b, idx) => <Fragment key={idx}>{b}</Fragment>)}</div>;
+  return (
+    <div className={cn("text-[0.95rem]", className)}>
+      {blocks.map((b, idx) => (
+        <Fragment key={idx}>{b}</Fragment>
+      ))}
+    </div>
+  );
 }

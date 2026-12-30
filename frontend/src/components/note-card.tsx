@@ -19,6 +19,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { toast } from "sonner";
+import { ApiError } from "@/lib/api";
 import { useKnowledge } from "@/lib/store";
 import type { Note, ViewMode } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -33,7 +35,14 @@ interface NoteCardProps {
   trashed?: boolean;
 }
 
-export function NoteCard({ note, view = "grid", onDelete, onRestore, onPurge, trashed }: NoteCardProps) {
+export function NoteCard({
+  note,
+  view = "grid",
+  onDelete,
+  onRestore,
+  onPurge,
+  trashed,
+}: NoteCardProps) {
   const { getTags, getFolder, toggleFavorite } = useKnowledge();
   const tags = getTags(note.tagIds);
   const folder = getFolder(note.folderId);
@@ -56,7 +65,9 @@ export function NoteCard({ note, view = "grid", onDelete, onRestore, onPurge, tr
           {note.relations.length}
         </span>
       )}
-      <span>{trashed ? `Deleted ${formatRelative(note.deletedAt)}` : formatRelative(note.updatedAt)}</span>
+      <span>
+        {trashed ? `Deleted ${formatRelative(note.deletedAt)}` : formatRelative(note.updatedAt)}
+      </span>
     </div>
   );
 
@@ -68,10 +79,14 @@ export function NoteCard({ note, view = "grid", onDelete, onRestore, onPurge, tr
           size="icon"
           className="size-8"
           aria-label={note.favorite ? "Remove from favorites" : "Add to favorites"}
-          onClick={(e) => {
+          onClick={async (e) => {
             e.preventDefault();
             e.stopPropagation();
-            void toggleFavorite(note.id);
+            try {
+              await toggleFavorite(note.id);
+            } catch (err) {
+              toast.error(err instanceof ApiError ? err.message : "Failed to update favorite");
+            }
           }}
         >
           <Star className={cn("size-4", note.favorite && "fill-primary text-primary")} />
@@ -107,7 +122,17 @@ export function NoteCard({ note, view = "grid", onDelete, onRestore, onPurge, tr
                   <Pencil className="mr-2 size-4" /> Edit note
                 </Link>
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => void toggleFavorite(note.id)}>
+              <DropdownMenuItem
+                onSelect={async () => {
+                  try {
+                    await toggleFavorite(note.id);
+                  } catch (err) {
+                    toast.error(
+                      err instanceof ApiError ? err.message : "Failed to update favorite",
+                    );
+                  }
+                }}
+              >
                 <Star className="mr-2 size-4" />
                 {note.favorite ? "Unfavorite" : "Favorite"}
               </DropdownMenuItem>
@@ -173,7 +198,12 @@ export function NoteCard({ note, view = "grid", onDelete, onRestore, onPurge, tr
         </Link>
         {actions}
       </div>
-      <Link to="/notes/$noteId" params={{ noteId: note.id }} className="mt-2 flex-1" disabled={!!trashed}>
+      <Link
+        to="/notes/$noteId"
+        params={{ noteId: note.id }}
+        className="mt-2 flex-1"
+        disabled={!!trashed}
+      >
         <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">{note.summary}</p>
       </Link>
       <div className="mt-4 space-y-3">

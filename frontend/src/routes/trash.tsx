@@ -1,9 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
 import { Trash2 } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { NoteCard } from "@/components/note-card";
-import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,6 +13,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { ApiError } from "@/lib/api";
 import { useKnowledge } from "@/lib/store";
 import type { Note } from "@/lib/types";
 
@@ -64,8 +65,12 @@ function TrashPage() {
               note={n}
               trashed
               onRestore={async (note) => {
-                await restoreNote(note.id);
-                toast.success("Note restored");
+                try {
+                  await restoreNote(note.id);
+                  toast.success("Note restored");
+                } catch (err) {
+                  toast.error(err instanceof ApiError ? err.message : "Failed to restore note");
+                }
               }}
               onPurge={setPending}
             />
@@ -87,9 +92,13 @@ function TrashPage() {
             <AlertDialogAction
               onClick={async () => {
                 if (!pending) return;
-                await purgeNote(pending.id);
-                toast.success("Note permanently deleted");
-                setPending(null);
+                try {
+                  await purgeNote(pending.id);
+                  toast.success("Note permanently deleted");
+                  setPending(null);
+                } catch (err) {
+                  toast.error(err instanceof ApiError ? err.message : "Failed to delete note");
+                }
               }}
             >
               Delete permanently
@@ -110,9 +119,13 @@ function TrashPage() {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={async () => {
-                await emptyTrash();
-                toast.success("Trash emptied");
-                setEmptying(false);
+                try {
+                  await emptyTrash();
+                  toast.success("Trash emptied");
+                  setEmptying(false);
+                } catch (err) {
+                  toast.error(err instanceof ApiError ? err.message : "Failed to empty trash");
+                }
               }}
             >
               Delete all

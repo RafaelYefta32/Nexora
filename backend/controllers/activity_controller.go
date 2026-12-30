@@ -7,6 +7,7 @@ import (
 	"sort"
 	"time"
 
+	"cloud.google.com/go/firestore"
 	"example.com/pkm-app/config"
 	"example.com/pkm-app/models"
 	"github.com/gin-gonic/gin"
@@ -37,7 +38,13 @@ func recordActivity(ctx context.Context, userID, kind, noteID, noteTitle string)
 	}
 }
 
-// GetActivity mengambil riwayat aktivitas terbaru untuk user yang sedang login.
+type activityDoc struct {
+	entry models.Activity
+	ref   *firestore.DocumentRef
+}
+
+// GetActivity mengambil riwayat aktivitas terbaru untuk user yang sedang login
+// sekaligus membersihkan entri lama yang melebihi batas maxActivityEntries.
 func GetActivity(c *gin.Context) {
 	userID, ok := getAuthUserID(c)
 	if !ok {
@@ -50,7 +57,7 @@ func GetActivity(c *gin.Context) {
 		Documents(ctx)
 	defer iter.Stop()
 
-	activities := []models.Activity{}
+	docs := []activityDoc{}
 	for {
 		doc, err := iter.Next()
 		if err == iterator.Done {
@@ -67,15 +74,29 @@ func GetActivity(c *gin.Context) {
 			return
 		}
 		entry.ID = doc.Ref.ID
-		activities = append(activities, entry)
+		docs = append(docs, activityDoc{entry: entry, ref: doc.Ref})
 	}
 
-	sort.Slice(activities, func(i, j int) bool {
-		return activities[i].At.After(activities[j].At)
+	sort.Slice(docs, func(i, j int) bool {
+		return docs[i].entry.At.After(docs[j].entry.At)
 	})
 
-	if len(activities) > maxActivityEntries {
-		activities = activities[:maxActivityEntries]
+	if len(docs) > maxActivityEntries {
+		stale := docs[maxActivityEntries:]
+		docs = docs[:maxActivityEntries]
+
+		pruneOps := make([]batchOp, 0, len(stale))
+		for _, d := range stale {
+			pruneOps = append(pruneOps, batchOp{ref: d.ref, delete: true})
+		}
+		if err := commitBatchOps(ctx, pruneOps); err != nil {
+			log.Printf("Gagal membersihkan aktivitas lama: %v", err)
+		}
+	}
+
+	activities := make([]models.Activity, 0, len(docs))
+	for _, d := range docs {
+		activities = append(activities, d.entry)
 	}
 
 	c.JSON(http.StatusOK, gin.H{"activities": activities})

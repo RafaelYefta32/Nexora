@@ -177,7 +177,9 @@ export const restApi = {
     if (query.sort) params.set("sort", query.sort);
 
     const qs = params.toString();
-    const path = query.deleted ? `/deleted-notes${qs ? `?${qs}` : ""}` : `/notes${qs ? `?${qs}` : ""}`;
+    const path = query.deleted
+      ? `/deleted-notes${qs ? `?${qs}` : ""}`
+      : `/notes${qs ? `?${qs}` : ""}`;
     const res = await request<{ notes: BackendNote[] }>(path);
     return (res.notes ?? []).map(mapNote);
   },
@@ -196,6 +198,7 @@ export const restApi = {
         folder_id: input.folderId,
         tag_ids: input.tagIds,
         favorite: !!input.favorite,
+        progress: input.progress ?? 0,
         note_relations: mapRelationsToBackend(input.relations),
       }),
     });
@@ -210,7 +213,8 @@ export const restApi = {
     if (patch.tagIds !== undefined) payload["tag_ids"] = patch.tagIds;
     if (patch.favorite !== undefined) payload["favorite"] = patch.favorite;
     if (patch.progress !== undefined) payload["progress"] = patch.progress;
-    if (patch.relations !== undefined) payload["note_relations"] = mapRelationsToBackend(patch.relations);
+    if (patch.relations !== undefined)
+      payload["note_relations"] = mapRelationsToBackend(patch.relations);
 
     const res = await request<{ note: BackendNote }>(`/notes/${encodeURIComponent(id)}`, {
       method: "PUT",
@@ -349,4 +353,3 @@ export const restApi = {
 };
 
 export type RestApi = typeof restApi;
-

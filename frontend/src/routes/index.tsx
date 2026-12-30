@@ -10,12 +10,28 @@ import {
   Star,
   Trash2,
 } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
 import { NoteCard } from "@/components/note-card";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useKnowledge } from "@/lib/store";
 import { formatRelative, greeting } from "@/lib/format";
+import { usePreferences } from "@/lib/preferences";
+import { useKnowledge } from "@/lib/store";
+import type { Note } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -47,7 +63,32 @@ const ACTIVITY_COPY: Record<string, string> = {
 
 function Dashboard() {
   const { user } = useAuth();
-  const { activeNotes, favorites, folders, tags, trashedNotes, activity, loading } = useKnowledge();
+  const { confirmBeforeDelete } = usePreferences();
+  const {
+    activeNotes,
+    favorites,
+    folders,
+    tags,
+    trashedNotes,
+    activity,
+    getNote,
+    trashNote,
+    loading,
+  } = useKnowledge();
+  const [pendingDelete, setPendingDelete] = useState<Note | null>(null);
+
+  const handleRequestDelete = async (note: Note) => {
+    if (confirmBeforeDelete) {
+      setPendingDelete(note);
+      return;
+    }
+    try {
+      await trashNote(note.id);
+      toast.success("Note moved to Recently Deleted");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to move note to trash");
+    }
+  };
 
   const recent = [...activeNotes]
     .sort((a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt))
@@ -84,8 +125,8 @@ function Dashboard() {
           Your knowledge, connected.
         </h1>
         <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
-          {activeNotes.length} notes across {folders.length} folders, tied together by {links} explicit
-          relationships. Pick up where you left off, or map the whole thing in the graph.
+          {activeNotes.length} notes across {folders.length} folders, tied together by {links}{" "}
+          explicit relationships. Pick up where you left off, or map the whole thing in the graph.
         </p>
         <div className="mt-5 flex flex-wrap gap-2">
           <Button asChild>
@@ -125,18 +166,33 @@ function Dashboard() {
               </Link>
             </Button>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {recent.map((n) => (
-              <NoteCard key={n.id} note={n} />
-            ))}
-          </div>
+          {recent.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-border p-10 text-center">
+              <p className="text-sm text-muted-foreground">
+                You haven't created any notes yet. Capture your first idea to get started.
+              </p>
+              <Button asChild size="sm" className="mt-4">
+                <Link to="/notes/new">
+                  <Sparkles className="size-4" /> Create first note
+                </Link>
+              </Button>
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {recent.map((n) => (
+                <NoteCard key={n.id} note={n} onDelete={(note) => void handleRequestDelete(note)} />
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="space-y-6">
           <div className="rounded-2xl border border-border bg-card p-5">
             <div className="flex items-center gap-2">
               <BookOpen className="size-4 text-primary" />
-              <h2 className="font-serif text-lg font-semibold text-foreground">Continue learning</h2>
+              <h2 className="font-serif text-lg font-semibold text-foreground">
+                Continue learning
+              </h2>
             </div>
             <div className="mt-4 space-y-4">
               {learning.map((n) => (
@@ -148,7 +204,9 @@ function Dashboard() {
                 >
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="truncate text-sm font-medium text-foreground">{n.title}</span>
-                    <span className="text-xs tabular-nums text-muted-foreground">{n.progress}%</span>
+                    <span className="text-xs tabular-nums text-muted-foreground">
+                      {n.progress}%
+                    </span>
                   </div>
                   <Progress value={n.progress} className="h-1.5" />
                 </Link>
@@ -161,23 +219,83 @@ function Dashboard() {
 
           <div className="rounded-2xl border border-border bg-card p-5">
             <h2 className="font-serif text-lg font-semibold text-foreground">Activity</h2>
-            <ul className="mt-4 space-y-3">
-              {activity.slice(0, 7).map((a) => (
-                <li key={a.id} className="flex gap-3 text-sm">
-                  <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
-                  <div className="min-w-0">
-                    <p className="truncate text-foreground">
-                      <span className="text-muted-foreground">{ACTIVITY_COPY[a.kind]} </span>
-                      {a.noteTitle}
-                    </p>
-                    <p className="text-xs text-muted-foreground">{formatRelative(a.at)}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            {activity.length === 0 ? (
+              <p className="mt-4 text-sm text-muted-foreground">No activity recorded yet.</p>
+            ) : (
+              <ul className="mt-4 space-y-3">
+                {activity.slice(0, 7).map((a) => {
+                  const target = a.noteId ? getNote(a.noteId) : undefined;
+                  const canOpen = !!(a.noteId && target && !target.deleted);
+                  const content = (
+                    <>
+                      <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
+                      <div className="min-w-0">
+                        <p
+                          className={cn(
+                            "truncate text-foreground",
+                            canOpen && "group-hover:text-primary group-hover:underline",
+                          )}
+                        >
+                          <span className="text-muted-foreground">{ACTIVITY_COPY[a.kind]} </span>
+                          {a.noteTitle}
+                        </p>
+                        <p className="text-xs text-muted-foreground">{formatRelative(a.at)}</p>
+                      </div>
+                    </>
+                  );
+
+                  return (
+                    <li key={a.id} className="text-sm">
+                      {canOpen ? (
+                        <Link
+                          to="/notes/$noteId"
+                          params={{ noteId: a.noteId! }}
+                          className="group flex gap-3"
+                        >
+                          {content}
+                        </Link>
+                      ) : (
+                        <div className="flex gap-3">{content}</div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </div>
         </div>
       </section>
+
+      <AlertDialog open={!!pendingDelete} onOpenChange={(o) => !o && setPendingDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Move to Recently Deleted?</AlertDialogTitle>
+            <AlertDialogDescription>
+              “{pendingDelete?.title}” will be moved to Recently Deleted. You can restore it any
+              time.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={async () => {
+                if (!pendingDelete) return;
+                try {
+                  await trashNote(pendingDelete.id);
+                  toast.success("Note moved to Recently Deleted");
+                  setPendingDelete(null);
+                } catch (err) {
+                  toast.error(
+                    err instanceof ApiError ? err.message : "Failed to move note to trash",
+                  );
+                }
+              }}
+            >
+              Move to trash
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

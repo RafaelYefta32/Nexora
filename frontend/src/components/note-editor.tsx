@@ -1,8 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
 import {
   Bold,
+  BookOpen,
   Check,
   Code,
+  Columns2,
   Heading2,
   Italic,
   Link2,
@@ -10,6 +12,7 @@ import {
   ListOrdered,
   Loader2,
   Quote,
+  RotateCcw,
   Save,
   Trash2,
   X,
@@ -28,11 +31,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { usePreferences } from "@/lib/preferences";
 import { useKnowledge } from "@/lib/store";
-import { RELATION_LABELS, type ID, type Note, type NoteRelation, type RelationType } from "@/lib/types";
+import {
+  RELATION_LABELS,
+  type ID,
+  type Note,
+  type NoteRelation,
+  type RelationType,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -43,6 +55,18 @@ interface Errors {
   title?: string;
   content?: string;
 }
+
+interface StoredDraft {
+  title: string;
+  content: string;
+  folderId: ID | "none";
+  tagIds: ID[];
+  relations: NoteRelation[];
+  progress: number;
+  savedAt: number;
+}
+
+const PROGRESS_PRESETS = [0, 25, 50, 75, 100] as const;
 
 const TOOLBAR = [
   { icon: Heading2, label: "Heading", wrap: ["## ", ""] },
@@ -56,30 +80,107 @@ const TOOLBAR = [
 
 export function NoteEditor({ note }: Props) {
   const navigate = useNavigate();
-  const { folders, tags, createNote, updateNote, addRelation, removeRelation, activeNotes, getNote } =
-    useKnowledge();
+  const { user } = useAuth();
+  const { autosaveDrafts, livePreview, setPreference } = usePreferences();
+  const {
+    folders,
+    tags,
+    createNote,
+    updateNote,
+    addRelation,
+    removeRelation,
+    activeNotes,
+    getNote,
+  } = useKnowledge();
+
+  const draftKey = `nexora-draft:${user?.id ?? "anon"}:${note?.id ?? "new"}`;
 
   const [title, setTitle] = useState(note?.title ?? "");
   const [content, setContent] = useState(note?.content ?? "");
   const [folderId, setFolderId] = useState<ID | "none">(note?.folderId ?? "none");
   const [tagIds, setTagIds] = useState<ID[]>(note?.tagIds ?? []);
   const [relations, setRelations] = useState<NoteRelation[]>(note?.relations ?? []);
+  const [progress, setProgress] = useState<number>(note?.progress ?? 0);
   const [relTarget, setRelTarget] = useState<ID | "">("");
   const [relType, setRelType] = useState<RelationType>("related");
   const [errors, setErrors] = useState<Errors>({});
   const [tab, setTab] = useState("write");
   const [saving, setSaving] = useState(false);
+  const [relBusy, setRelBusy] = useState(false);
   const [autosave, setAutosave] = useState<"idle" | "saving" | "saved">("idle");
+  const [recoverableDraft, setRecoverableDraft] = useState<StoredDraft | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const dirty = useRef(false);
 
-  /* Mock autosave indicator — nothing leaves the browser. */
   useEffect(() => {
-    if (!dirty.current) return;
+    try {
+      const raw = window.localStorage.getItem(draftKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as StoredDraft;
+      if (!parsed || typeof parsed !== "object") return;
+
+      if (note) {
+        const noteTime = +new Date(note.updatedAt);
+        const differs =
+          parsed.title !== note.title ||
+          parsed.content !== note.content ||
+          (parsed.folderId === "none" ? null : parsed.folderId) !== note.folderId ||
+          parsed.progress !== note.progress;
+        if (differs && (!noteTime || parsed.savedAt > noteTime)) {
+          setRecoverableDraft(parsed);
+        }
+      } else if (parsed.title?.trim() || parsed.content?.trim()) {
+        setRecoverableDraft(parsed);
+      }
+    } catch {
+      // ignore corrupted draft
+    }
+  }, [draftKey, note]);
+
+  useEffect(() => {
+    if (!autosaveDrafts || !dirty.current) return;
     setAutosave("saving");
-    const t = setTimeout(() => setAutosave("saved"), 900);
+    const t = setTimeout(() => {
+      try {
+        const draft: StoredDraft = {
+          title,
+          content,
+          folderId,
+          tagIds,
+          relations,
+          progress,
+          savedAt: Date.now(),
+        };
+        window.localStorage.setItem(draftKey, JSON.stringify(draft));
+        setAutosave("saved");
+      } catch {
+        setAutosave("idle");
+      }
+    }, 700);
     return () => clearTimeout(t);
-  }, [title, content, folderId, tagIds, relations]);
+  }, [autosaveDrafts, draftKey, title, content, folderId, tagIds, relations, progress]);
+
+  const clearStoredDraft = () => {
+    try {
+      window.localStorage.removeItem(draftKey);
+    } catch {
+      // ignore
+    }
+    setRecoverableDraft(null);
+  };
+
+  const restoreDraft = () => {
+    if (!recoverableDraft) return;
+    setTitle(recoverableDraft.title);
+    setContent(recoverableDraft.content);
+    setFolderId(recoverableDraft.folderId ?? "none");
+    setTagIds(Array.isArray(recoverableDraft.tagIds) ? recoverableDraft.tagIds : []);
+    setRelations(Array.isArray(recoverableDraft.relations) ? recoverableDraft.relations : []);
+    setProgress(typeof recoverableDraft.progress === "number" ? recoverableDraft.progress : 0);
+    setRecoverableDraft(null);
+    setAutosave("saved");
+    toast.success("Draft restored");
+  };
 
   const markDirty = () => {
     dirty.current = true;
@@ -112,7 +213,8 @@ export function NoteEditor({ note }: Props) {
   };
 
   const relatable = useMemo(
-    () => activeNotes.filter((n) => n.id !== note?.id && !relations.some((r) => r.targetId === n.id)),
+    () =>
+      activeNotes.filter((n) => n.id !== note?.id && !relations.some((r) => r.targetId === n.id)),
     [activeNotes, note?.id, relations],
   );
 
@@ -130,13 +232,16 @@ export function NoteEditor({ note }: Props) {
         folderId: folderId === "none" ? null : folderId,
         tagIds,
         relations,
+        progress,
       };
       if (note) {
         await updateNote(note.id, payload);
+        clearStoredDraft();
         toast.success("Note updated");
         await navigate({ to: "/notes/$noteId", params: { noteId: note.id } });
       } else {
         const created = await createNote(payload);
+        clearStoredDraft();
         toast.success("Note created");
         await navigate({ to: "/notes/$noteId", params: { noteId: created.id } });
       }
@@ -147,29 +252,108 @@ export function NoteEditor({ note }: Props) {
     }
   };
 
+  const editorPane = (
+    <div className="rounded-xl border border-border bg-card">
+      <div className="flex flex-wrap items-center gap-0.5 border-b border-border p-1.5">
+        {TOOLBAR.map(({ icon: Icon, label, wrap }) => (
+          <Button
+            key={label}
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-8"
+            aria-label={label}
+            title={label}
+            onClick={() => applyWrap(wrap[0], wrap[1])}
+          >
+            <Icon className="size-4" />
+          </Button>
+        ))}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-8"
+          aria-label="Code block"
+          title="Code block"
+          onClick={() => applyWrap("\n```ts\n", "\n```\n")}
+        >
+          <Code className="size-4 rotate-180" />
+        </Button>
+      </div>
+      <Textarea
+        id="content"
+        ref={textareaRef}
+        value={content}
+        onChange={(e) => {
+          setContent(e.target.value);
+          markDirty();
+        }}
+        placeholder="Write in markdown…"
+        className="min-h-[420px] resize-y rounded-none border-0 bg-transparent font-mono text-sm shadow-none focus-visible:ring-0"
+        aria-invalid={!!errors.content}
+      />
+    </div>
+  );
+
+  const previewPane = (
+    <div className="min-h-[420px] rounded-xl border border-border bg-card p-6">
+      {content.trim() ? (
+        <Markdown source={content} />
+      ) : (
+        <p className="text-sm text-muted-foreground">Nothing to preview yet.</p>
+      )}
+    </div>
+  );
+
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6">
+      {recoverableDraft && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary-soft/30 px-4 py-3 text-sm">
+          <p className="text-foreground">
+            An unsaved local draft was found for this note. Would you like to restore it?
+          </p>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" onClick={clearStoredDraft}>
+              Discard
+            </Button>
+            <Button size="sm" onClick={restoreDraft}>
+              <RotateCcw className="size-3.5" /> Restore draft
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-serif text-2xl font-semibold text-foreground">
             {note ? "Edit note" : "New note"}
           </h1>
           <p className="text-sm text-muted-foreground">
-            {autosave === "saving" && (
+            {autosaveDrafts && autosave === "saving" && (
               <span className="inline-flex items-center gap-1.5">
                 <Loader2 className="size-3.5 animate-spin" /> Saving draft locally…
               </span>
             )}
-            {autosave === "saved" && (
+            {autosaveDrafts && autosave === "saved" && (
               <span className="inline-flex items-center gap-1.5 text-primary">
-                <Check className="size-3.5" /> Draft saved locally
+                <Check className="size-3.5" /> Draft saved in browser
               </span>
             )}
-            {autosave === "idle" && "Markdown supported"}
+            {(!autosaveDrafts || autosave === "idle") && "Markdown supported"}
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="ghost" onClick={() => void navigate({ to: "/notes", search: {} })}>
+          <Button
+            variant="ghost"
+            onClick={() =>
+              void navigate(
+                note
+                  ? { to: "/notes/$noteId", params: { noteId: note.id } }
+                  : { to: "/notes", search: {} },
+              )
+            }
+          >
             <X className="size-4" /> Cancel
           </Button>
           <Button onClick={() => void handleSubmit()} disabled={saving}>
@@ -199,68 +383,44 @@ export function NoteEditor({ note }: Props) {
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Label htmlFor="content">Content</Label>
-              <Tabs value={tab} onValueChange={setTab}>
-                <TabsList className="h-8">
-                  <TabsTrigger value="write" className="text-xs">
-                    Write
-                  </TabsTrigger>
-                  <TabsTrigger value="preview" className="text-xs">
-                    Preview
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant={livePreview ? "secondary" : "outline"}
+                  size="sm"
+                  className="hidden h-8 text-xs md:inline-flex"
+                  onClick={() => setPreference("livePreview", !livePreview)}
+                >
+                  <Columns2 className="size-3.5" />
+                  Split preview
+                </Button>
+                <div className={cn(livePreview && "md:hidden")}>
+                  <Tabs value={tab} onValueChange={setTab}>
+                    <TabsList className="h-8">
+                      <TabsTrigger value="write" className="text-xs">
+                        Write
+                      </TabsTrigger>
+                      <TabsTrigger value="preview" className="text-xs">
+                        Preview
+                      </TabsTrigger>
+                    </TabsList>
+                  </Tabs>
+                </div>
+              </div>
             </div>
 
-            {tab === "write" ? (
-              <div className="rounded-xl border border-border bg-card">
-                <div className="flex flex-wrap items-center gap-0.5 border-b border-border p-1.5">
-                  {TOOLBAR.map(({ icon: Icon, label, wrap }) => (
-                    <Button
-                      key={label}
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-8"
-                      aria-label={label}
-                      title={label}
-                      onClick={() => applyWrap(wrap[0], wrap[1])}
-                    >
-                      <Icon className="size-4" />
-                    </Button>
-                  ))}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-8"
-                    aria-label="Code block"
-                    title="Code block"
-                    onClick={() => applyWrap("\n```ts\n", "\n```\n")}
-                  >
-                    <Code className="size-4 rotate-180" />
-                  </Button>
+            {livePreview ? (
+              <>
+                <div className="hidden gap-4 md:grid md:grid-cols-2">
+                  {editorPane}
+                  {previewPane}
                 </div>
-                <Textarea
-                  id="content"
-                  ref={textareaRef}
-                  value={content}
-                  onChange={(e) => {
-                    setContent(e.target.value);
-                    markDirty();
-                  }}
-                  placeholder="Write in markdown…"
-                  className="min-h-[420px] resize-y rounded-none border-0 bg-transparent font-mono text-sm shadow-none focus-visible:ring-0"
-                  aria-invalid={!!errors.content}
-                />
-              </div>
+                <div className="md:hidden">{tab === "write" ? editorPane : previewPane}</div>
+              </>
+            ) : tab === "write" ? (
+              editorPane
             ) : (
-              <div className="min-h-[420px] rounded-xl border border-border bg-card p-6">
-                {content.trim() ? (
-                  <Markdown source={content} />
-                ) : (
-                  <p className="text-sm text-muted-foreground">Nothing to preview yet.</p>
-                )}
-              </div>
+              previewPane
             )}
             {errors.content && <p className="text-xs text-destructive">{errors.content}</p>}
           </div>
@@ -291,31 +451,82 @@ export function NoteEditor({ note }: Props) {
             </Select>
           </div>
 
+          <div className="space-y-2.5 rounded-xl border border-border bg-card p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <Label className="inline-flex items-center gap-1.5">
+                <BookOpen className="size-3.5 text-primary" />
+                Learning progress
+              </Label>
+              <span className="text-xs font-medium tabular-nums text-muted-foreground">
+                {progress}%
+              </span>
+            </div>
+            <Slider
+              min={0}
+              max={100}
+              step={5}
+              value={[progress]}
+              aria-label="Learning progress"
+              onValueChange={([val]) => {
+                if (typeof val === "number") {
+                  setProgress(val);
+                  markDirty();
+                }
+              }}
+            />
+            <div className="flex flex-wrap gap-1">
+              {PROGRESS_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    setProgress(preset);
+                    markDirty();
+                  }}
+                  className={cn(
+                    "rounded-md border px-2 py-0.5 text-[0.7rem] tabular-nums transition-colors",
+                    progress === preset
+                      ? "border-primary bg-primary-soft/40 text-foreground"
+                      : "border-border text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {preset}%
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="space-y-2">
             <Label>Tags</Label>
-            <div className="flex flex-wrap gap-1.5">
-              {tags.map((t) => {
-                const on = tagIds.includes(t.id);
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => {
-                      setTagIds((prev) => (on ? prev.filter((x) => x !== t.id) : [...prev, t.id]));
-                      markDirty();
-                    }}
-                    className={cn(
-                      "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-                      on ? "border-transparent" : "border-border text-muted-foreground",
-                    )}
-                    style={on ? { backgroundColor: `${t.color}2e`, color: t.color } : undefined}
-                  >
-                    #{t.name}
-                  </button>
-                );
-              })}
-            </div>
+            {tags.length === 0 ? (
+              <p className="text-xs text-muted-foreground">No tags created yet.</p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {tags.map((t) => {
+                  const on = tagIds.includes(t.id);
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => {
+                        setTagIds((prev) =>
+                          on ? prev.filter((x) => x !== t.id) : [...prev, t.id],
+                        );
+                        markDirty();
+                      }}
+                      className={cn(
+                        "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                        on ? "border-transparent" : "border-border text-muted-foreground",
+                      )}
+                      style={on ? { backgroundColor: `${t.color}2e`, color: t.color } : undefined}
+                    >
+                      #{t.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -338,14 +549,32 @@ export function NoteEditor({ note }: Props) {
                       </Badge>
                     </div>
                     <Button
+                      type="button"
                       variant="ghost"
                       size="icon"
                       className="size-7"
+                      disabled={relBusy}
                       aria-label="Remove relationship"
                       onClick={async () => {
-                        setRelations((prev) => prev.filter((x) => x.targetId !== r.targetId));
-                        markDirty();
-                        if (note) await removeRelation(note.id, r.targetId);
+                        if (note) {
+                          setRelBusy(true);
+                          try {
+                            await removeRelation(note.id, r.targetId);
+                            setRelations((prev) => prev.filter((x) => x.targetId !== r.targetId));
+                            toast.success("Relationship removed");
+                          } catch (err) {
+                            toast.error(
+                              err instanceof ApiError
+                                ? err.message
+                                : "Failed to remove relationship",
+                            );
+                          } finally {
+                            setRelBusy(false);
+                          }
+                        } else {
+                          setRelations((prev) => prev.filter((x) => x.targetId !== r.targetId));
+                          markDirty();
+                        }
                       }}
                     >
                       <Trash2 className="size-3.5" />
@@ -384,17 +613,33 @@ export function NoteEditor({ note }: Props) {
                 </SelectContent>
               </Select>
               <Button
+                type="button"
                 variant="secondary"
                 size="sm"
                 className="w-full"
-                disabled={!relTarget}
+                disabled={!relTarget || relBusy}
                 onClick={async () => {
                   if (!relTarget) return;
-                  setRelations((prev) => [...prev, { targetId: relTarget, type: relType }]);
-                  markDirty();
-                  if (note) await addRelation(note.id, relTarget, relType);
-                  setRelTarget("");
-                  toast.success("Relationship added");
+                  if (note) {
+                    setRelBusy(true);
+                    try {
+                      await addRelation(note.id, relTarget, relType);
+                      setRelations((prev) => [...prev, { targetId: relTarget, type: relType }]);
+                      setRelTarget("");
+                      toast.success("Relationship added");
+                    } catch (err) {
+                      toast.error(
+                        err instanceof ApiError ? err.message : "Failed to add relationship",
+                      );
+                    } finally {
+                      setRelBusy(false);
+                    }
+                  } else {
+                    setRelations((prev) => [...prev, { targetId: relTarget, type: relType }]);
+                    markDirty();
+                    setRelTarget("");
+                    toast.success("Relationship added");
+                  }
                 }}
               >
                 <Link2 className="size-4" /> Add relationship

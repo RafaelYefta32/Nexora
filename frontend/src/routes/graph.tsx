@@ -53,14 +53,35 @@ function GraphPage() {
   const stateRef = useRef({ zoom, offset });
   stateRef.current = { zoom, offset };
 
+  const descendantFolders = useMemo(() => {
+    const map = new Map<ID, Set<ID>>();
+    folders.forEach((f) => {
+      const set = new Set<ID>([f.id]);
+      const walk = (parent: ID) => {
+        folders
+          .filter((c) => c.parentId === parent)
+          .forEach((c) => {
+            if (set.has(c.id)) return;
+            set.add(c.id);
+            walk(c.id);
+          });
+      };
+      walk(f.id);
+      map.set(f.id, set);
+    });
+    return map;
+  }, [folders]);
+
   const visible = useMemo(
     () =>
-      activeNotes.filter(
-        (n) =>
-          (folderId === "all" || n.folderId === folderId) &&
-          (tagId === "all" || n.tagIds.includes(tagId)),
-      ),
-    [activeNotes, folderId, tagId],
+      activeNotes.filter((n) => {
+        if (folderId !== "all") {
+          const allowed = descendantFolders.get(folderId);
+          if (!n.folderId || !allowed?.has(n.folderId)) return false;
+        }
+        return tagId === "all" || n.tagIds.includes(tagId);
+      }),
+    [activeNotes, folderId, tagId, descendantFolders],
   );
 
   const layout = useMemo(() => {
@@ -188,7 +209,12 @@ function GraphPage() {
           </SelectContent>
         </Select>
         <div className="flex items-center gap-1">
-          <Button variant="outline" size="icon" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.25)}>
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Zoom out"
+            onClick={() => zoomBy(1 / 1.25)}
+          >
             <Minus className="size-4" />
           </Button>
           <Button variant="outline" size="icon" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>
@@ -272,7 +298,9 @@ function GraphPage() {
                     setDragNode(n.id);
                     setSelected(n.id);
                   }}
-                  onDoubleClick={() => void navigate({ to: "/notes/$noteId", params: { noteId: n.id } })}
+                  onDoubleClick={() =>
+                    void navigate({ to: "/notes/$noteId", params: { noteId: n.id } })
+                  }
                 >
                   <circle
                     r={r + (hit || selected === n.id ? 6 : 0)}
@@ -293,6 +321,14 @@ function GraphPage() {
             })}
           </g>
         </svg>
+
+        {visible.length === 0 && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6 text-center">
+            <p className="text-sm text-muted-foreground">
+              No notes match the current graph filters yet.
+            </p>
+          </div>
+        )}
 
         <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-border bg-background/85 px-3 py-1.5 text-xs text-muted-foreground backdrop-blur">
           Double-click a node to open it · {Math.round(zoom * 100)}%

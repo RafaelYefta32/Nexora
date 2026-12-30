@@ -15,6 +15,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -72,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const manualSyncRef = useRef(false);
 
   const clearSession = useCallback(() => {
     setTokenProvider(null);
@@ -100,11 +102,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setTokenProvider(() => fbUser.getIdToken());
       setFirebaseUser(fbUser);
 
+      // Saat login/register aktif sedang berjalan, biarkan syncWithBackend yang mengatur profil
+      // agar tidak terjadi request ganda sebelum displayName diperbarui.
+      if (manualSyncRef.current) {
+        return;
+      }
+
       try {
         const synced = await authApi.me();
         setUser(synced);
       } catch {
-        // Tetap gunakan info dari Firebase Auth jika backend sementara belum aktif.
         setUser(fallbackUserFromFirebase(fbUser));
       } finally {
         setLoading(false);
@@ -128,14 +135,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const fallback = fallbackUserFromFirebase(fbUser, name);
       setUser(fallback);
       return fallback;
+    } finally {
+      setLoading(false);
     }
   }, []);
 
   const login = useCallback(
     async (email: string, password: string) => {
       const auth = requireFirebaseAuth();
-      const cred = await signInWithEmailAndPassword(auth, email, password);
-      return syncWithBackend(cred.user);
+      manualSyncRef.current = true;
+      try {
+        const cred = await signInWithEmailAndPassword(auth, email, password);
+        return await syncWithBackend(cred.user);
+      } finally {
+        manualSyncRef.current = false;
+      }
     },
     [syncWithBackend],
   );
@@ -144,19 +158,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const auth = requireFirebaseAuth();
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
-    const cred = await signInWithPopup(auth, provider);
-    return syncWithBackend(cred.user);
+    manualSyncRef.current = true;
+    try {
+      const cred = await signInWithPopup(auth, provider);
+      return await syncWithBackend(cred.user);
+    } finally {
+      manualSyncRef.current = false;
+    }
   }, [syncWithBackend]);
 
   const register = useCallback(
     async (name: string, email: string, password: string) => {
       const auth = requireFirebaseAuth();
       const cleanName = name.trim();
-      const cred = await createUserWithEmailAndPassword(auth, email, password);
-      if (cleanName) {
-        await updateFirebaseProfile(cred.user, { displayName: cleanName });
+      manualSyncRef.current = true;
+      try {
+        const cred = await createUserWithEmailAndPassword(auth, email, password);
+        if (cleanName) {
+          await updateFirebaseProfile(cred.user, { displayName: cleanName });
+        }
+        return await syncWithBackend(cred.user, cleanName);
+      } finally {
+        manualSyncRef.current = false;
       }
-      return syncWithBackend(cred.user, cleanName);
     },
     [syncWithBackend],
   );

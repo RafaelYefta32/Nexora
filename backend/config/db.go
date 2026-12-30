@@ -2,8 +2,14 @@ package config
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"log"
 	"os"
+	"strings"
+	"sync"
 
 	"cloud.google.com/go/firestore"
 	firebase "firebase.google.com/go/v4"
@@ -14,34 +20,88 @@ import (
 var (
 	Firestore *firestore.Client
 	Auth      *auth.Client
+	connectMu sync.Mutex
 )
 
-func ConnectDB() {
+func parseCredentialsJSON(raw string) ([]byte, string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if len(trimmed) >= 2 {
+		if (trimmed[0] == '"' && trimmed[len(trimmed)-1] == '"') ||
+			(trimmed[0] == '\'' && trimmed[len(trimmed)-1] == '\'') {
+			trimmed = strings.TrimSpace(trimmed[1 : len(trimmed)-1])
+		}
+	}
+
+	var credBytes []byte
+	if strings.HasPrefix(trimmed, "{") {
+		credBytes = []byte(trimmed)
+	} else {
+		decoded, err := base64.StdEncoding.DecodeString(trimmed)
+		if err != nil {
+			return nil, "", errors.New("FIREBASE_CREDENTIALS_JSON bukan JSON valid maupun Base64 valid")
+		}
+		credBytes = decoded
+	}
+
+	var meta struct {
+		ProjectID string `json:"project_id"`
+	}
+	if err := json.Unmarshal(credBytes, &meta); err != nil {
+		return nil, "", fmt.Errorf("isi FIREBASE_CREDENTIALS_JSON tidak valid: %w", err)
+	}
+
+	return credBytes, strings.TrimSpace(meta.ProjectID), nil
+}
+
+// ConnectDBErr menginisialisasi klien Firestore dan Firebase Auth secara aman (idempotent).
+// Mendukung FIREBASE_CREDENTIALS_JSON (untuk Vercel/cloud), FIREBASE_CREDENTIALS_FILE (lokal),
+// maupun emulator lokal.
+func ConnectDBErr() error {
+	connectMu.Lock()
+	defer connectMu.Unlock()
+
+	if Firestore != nil && Auth != nil {
+		return nil
+	}
+
 	ctx := context.Background()
 
-	projectID := os.Getenv("FIREBASE_PROJECT_ID")
-	credFile := os.Getenv("FIREBASE_CREDENTIALS_FILE")
-	emulatorHost := os.Getenv("FIRESTORE_EMULATOR_HOST")
-	authEmulatorHost := os.Getenv("FIREBASE_AUTH_EMULATOR_HOST")
+	projectID := strings.TrimSpace(os.Getenv("FIREBASE_PROJECT_ID"))
+	credJSON := strings.TrimSpace(os.Getenv("FIREBASE_CREDENTIALS_JSON"))
+	credFile := strings.TrimSpace(os.Getenv("FIREBASE_CREDENTIALS_FILE"))
+	emulatorHost := strings.TrimSpace(os.Getenv("FIRESTORE_EMULATOR_HOST"))
+	authEmulatorHost := strings.TrimSpace(os.Getenv("FIREBASE_AUTH_EMULATOR_HOST"))
+
+	var opts []option.ClientOption
+	if credJSON != "" && (emulatorHost == "" || authEmulatorHost == "") {
+		credBytes, detectedProjectID, err := parseCredentialsJSON(credJSON)
+		if err != nil {
+			return err
+		}
+		if projectID == "" && detectedProjectID != "" {
+			projectID = detectedProjectID
+		}
+		opts = append(opts, option.WithCredentialsJSON(credBytes))
+	} else if credFile != "" && (emulatorHost == "" || authEmulatorHost == "") {
+		if _, err := os.Stat(credFile); err != nil {
+			return fmt.Errorf("file kredensial %q tidak ditemukan (gunakan FIREBASE_CREDENTIALS_JSON saat deploy di Vercel)", credFile)
+		}
+		opts = append(opts, option.WithCredentialsFile(credFile))
+	}
 
 	var conf *firebase.Config
 	if projectID != "" {
 		conf = &firebase.Config{ProjectID: projectID}
 	}
 
-	var opts []option.ClientOption
-	if credFile != "" && (emulatorHost == "" || authEmulatorHost == "") {
-		opts = append(opts, option.WithCredentialsFile(credFile))
-	}
-
-	if emulatorHost != "" {
+	if emulatorHost != "" && Firestore == nil {
 		if projectID == "" {
-			log.Fatal("FIREBASE_PROJECT_ID wajib diisi saat menggunakan FIRESTORE_EMULATOR_HOST")
+			return errors.New("FIREBASE_PROJECT_ID wajib diisi saat menggunakan FIRESTORE_EMULATOR_HOST")
 		}
 
 		fsClient, err := firestore.NewClient(ctx, projectID)
 		if err != nil {
-			log.Fatal("Gagal terkoneksi ke Firestore Emulator: ", err)
+			return fmt.Errorf("gagal terkoneksi ke Firestore Emulator: %w", err)
 		}
 		Firestore = fsClient
 		log.Printf("Berhasil terkoneksi ke Firestore Emulator (%s, project: %s)!\n", emulatorHost, projectID)
@@ -49,35 +109,49 @@ func ConnectDB() {
 
 	app, err := firebase.NewApp(ctx, conf, opts...)
 	if err != nil {
-		log.Fatal("Gagal inisialisasi Firebase App: ", err)
+		return fmt.Errorf("gagal inisialisasi Firebase App: %w", err)
 	}
 
 	if Firestore == nil {
 		fsClient, err := app.Firestore(ctx)
 		if err != nil {
-			log.Fatal("Gagal terkoneksi ke Cloud Firestore: ", err)
+			return fmt.Errorf("gagal terkoneksi ke Cloud Firestore: %w", err)
 		}
 		Firestore = fsClient
 		log.Println("Berhasil terkoneksi ke Cloud Firestore!")
 	}
 
-	authClient, err := app.Auth(ctx)
-	if err != nil {
-		log.Fatal("Gagal inisialisasi Firebase Auth: ", err)
+	if Auth == nil {
+		authClient, err := app.Auth(ctx)
+		if err != nil {
+			return fmt.Errorf("gagal inisialisasi Firebase Auth: %w", err)
+		}
+		Auth = authClient
+		if authEmulatorHost != "" {
+			log.Printf("Berhasil terkoneksi ke Firebase Auth Emulator (%s)!\n", authEmulatorHost)
+		} else {
+			log.Println("Berhasil terkoneksi ke Firebase Auth!")
+		}
 	}
-	Auth = authClient
-	if authEmulatorHost != "" {
-		log.Printf("Berhasil terkoneksi ke Firebase Auth Emulator (%s)!\n", authEmulatorHost)
-	} else {
-		log.Println("Berhasil terkoneksi ke Firebase Auth!")
+
+	return nil
+}
+
+func ConnectDB() {
+	if err := ConnectDBErr(); err != nil {
+		log.Fatal(err)
 	}
 }
 
 func CloseDB() {
+	connectMu.Lock()
+	defer connectMu.Unlock()
+
 	if Firestore == nil {
 		return
 	}
 	if err := Firestore.Close(); err != nil {
 		log.Printf("Gagal menutup koneksi Firestore: %v", err)
 	}
+	Firestore = nil
 }

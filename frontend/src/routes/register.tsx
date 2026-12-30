@@ -11,8 +11,8 @@ import { mapFirebaseAuthError, missingFirebaseConfigKeys } from "@/lib/firebase"
 export const Route = createFileRoute("/register")({
   head: () => ({
     meta: [
-      { title: "Daftar — KnowledgeHub" },
-      { name: "description", content: "Buat akun KnowledgeHub baru dengan Firebase Auth." },
+      { title: "Daftar — Nexora" },
+      { name: "description", content: "Buat akun Nexora baru dengan Firebase Auth." },
     ],
   }),
   component: RegisterPage,
@@ -105,7 +105,7 @@ function RegisterPage() {
             <Sparkles className="size-5" />
           </div>
           <h1 className="mt-4 font-serif text-3xl font-semibold tracking-tight text-foreground">
-            Buat akun KnowledgeHub
+            Buat akun Nexora
           </h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
             Mulai bangun basis pengetahuan pribadi Anda yang terhubung.

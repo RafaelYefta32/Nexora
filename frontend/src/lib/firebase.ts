@@ -1,9 +1,21 @@
-import { getApp, getApps, initializeApp, type FirebaseApp, type FirebaseOptions } from "firebase/app";
+import {
+  getApp,
+  getApps,
+  initializeApp,
+  type FirebaseApp,
+  type FirebaseOptions,
+} from "firebase/app";
 import { connectAuthEmulator, getAuth, type Auth } from "firebase/auth";
 
 const env = import.meta.env as Record<string, string | undefined>;
 
-const rawConfig: Record<keyof Pick<FirebaseOptions, "apiKey" | "authDomain" | "projectId" | "storageBucket" | "messagingSenderId" | "appId">, string | undefined> = {
+const rawConfig: Record<
+  keyof Pick<
+    FirebaseOptions,
+    "apiKey" | "authDomain" | "projectId" | "storageBucket" | "messagingSenderId" | "appId"
+  >,
+  string | undefined
+> = {
   apiKey: env["VITE_FIREBASE_API_KEY"]?.trim(),
   authDomain: env["VITE_FIREBASE_AUTH_DOMAIN"]?.trim(),
   projectId: env["VITE_FIREBASE_PROJECT_ID"]?.trim(),
@@ -53,9 +65,7 @@ export function getFirebaseAuth(): Auth | null {
 
 export function mapFirebaseAuthError(err: unknown): string {
   const code =
-    err && typeof err === "object" && "code" in err && typeof err.code === "string"
-      ? err.code
-      : "";
+    err && typeof err === "object" && "code" in err && typeof err.code === "string" ? err.code : "";
 
   switch (code) {
     case "auth/invalid-credential":

@@ -22,6 +22,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { ApiError } from "@/lib/api";
+import { usePreferences } from "@/lib/preferences";
 import { useKnowledge } from "@/lib/store";
 import type { ID, Note, SortKey, ViewMode } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -49,6 +51,7 @@ export function NoteBrowser({
   showFilters = true,
 }: Props) {
   const { folders, tags, trashNote } = useKnowledge();
+  const { confirmBeforeDelete } = usePreferences();
   const [search, setSearch] = useState("");
   const [folderId, setFolderId] = useState<ID | "all">(initialFolder ?? "all");
   const [tagIds, setTagIds] = useState<ID[]>(initialTag ? [initialTag] : []);
@@ -62,15 +65,23 @@ export function NoteBrowser({
     folders.forEach((f) => {
       const set = new Set<ID>([f.id]);
       const walk = (id: ID) =>
-        folders.filter((c) => c.parentId === id).forEach((c) => {
-          set.add(c.id);
-          walk(c.id);
-        });
+        folders
+          .filter((c) => c.parentId === id)
+          .forEach((c) => {
+            set.add(c.id);
+            walk(c.id);
+          });
       walk(f.id);
       map.set(f.id, set);
     });
     return map;
   }, [folders]);
+
+  const tagNameById = useMemo(() => {
+    const map = new Map<ID, string>();
+    tags.forEach((t) => map.set(t.id, t.name.toLowerCase()));
+    return map;
+  }, [tags]);
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -81,7 +92,8 @@ export function NoteBrowser({
       }
       if (tagIds.length && !tagIds.every((t) => n.tagIds.includes(t))) return false;
       if (term) {
-        const haystack = `${n.title} ${n.summary} ${n.content}`.toLowerCase();
+        const tagText = n.tagIds.map((id) => tagNameById.get(id) ?? "").join(" ");
+        const haystack = `${n.title} ${n.summary} ${n.content} ${tagText}`.toLowerCase();
         if (!haystack.includes(term)) return false;
       }
       return true;
@@ -99,7 +111,20 @@ export function NoteBrowser({
       }
     });
     return out;
-  }, [notes, search, folderId, tagIds, sort, descendants]);
+  }, [notes, search, folderId, tagIds, sort, descendants, tagNameById]);
+
+  const handleRequestDelete = async (note: Note) => {
+    if (confirmBeforeDelete) {
+      setPendingDelete(note);
+      return;
+    }
+    try {
+      await trashNote(note.id);
+      toast.success("Note moved to Recently Deleted");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to move note to trash");
+    }
+  };
 
   const activeFilters = (folderId !== "all" ? 1 : 0) + tagIds.length;
 
@@ -172,7 +197,9 @@ export function NoteBrowser({
       {showFilters && filtersOpen && (
         <div className="space-y-4 rounded-xl border border-border bg-card p-4">
           <div className="space-y-2">
-            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Folder</p>
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+              Folder
+            </p>
             <Select value={folderId} onValueChange={(v) => setFolderId(v as ID | "all")}>
               <SelectTrigger className="w-full sm:w-72">
                 <SelectValue placeholder="All folders" />
@@ -190,7 +217,9 @@ export function NoteBrowser({
           </div>
 
           <div className="space-y-2">
-            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Tags</p>
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+              Tags
+            </p>
             <div className="flex flex-wrap gap-1.5">
               {tags.map((t) => {
                 const on = tagIds.includes(t.id);
@@ -204,7 +233,9 @@ export function NoteBrowser({
                     }
                     className={cn(
                       "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-                      on ? "border-transparent text-foreground" : "border-border text-muted-foreground",
+                      on
+                        ? "border-transparent text-foreground"
+                        : "border-border text-muted-foreground",
                     )}
                     style={on ? { backgroundColor: `${t.color}2e`, color: t.color } : undefined}
                   >
@@ -245,7 +276,12 @@ export function NoteBrowser({
           )}
         >
           {filtered.map((n) => (
-            <NoteCard key={n.id} note={n} view={view} onDelete={setPendingDelete} />
+            <NoteCard
+              key={n.id}
+              note={n}
+              view={view}
+              onDelete={(note) => void handleRequestDelete(note)}
+            />
           ))}
         </div>
       )}
@@ -255,7 +291,8 @@ export function NoteBrowser({
           <AlertDialogHeader>
             <AlertDialogTitle>Move to Recently Deleted?</AlertDialogTitle>
             <AlertDialogDescription>
-              “{pendingDelete?.title}” will be moved to Recently Deleted. You can restore it any time.
+              “{pendingDelete?.title}” will be moved to Recently Deleted. You can restore it any
+              time.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -263,9 +300,15 @@ export function NoteBrowser({
             <AlertDialogAction
               onClick={async () => {
                 if (!pendingDelete) return;
-                await trashNote(pendingDelete.id);
-                toast.success("Note moved to Recently Deleted");
-                setPendingDelete(null);
+                try {
+                  await trashNote(pendingDelete.id);
+                  toast.success("Note moved to Recently Deleted");
+                  setPendingDelete(null);
+                } catch (err) {
+                  toast.error(
+                    err instanceof ApiError ? err.message : "Failed to move note to trash",
+                  );
+                }
               }}
             >
               Move to trash

@@ -614,7 +614,8 @@ Normalisation layers keep activations in a regime where gradients stay informati
   {
     id: "n-http3",
     title: "HTTP/2, HTTP/3 and Modern Transport",
-    summary: "Multiplexing, head-of-line blocking, QUIC over UDP and what it changes for API clients.",
+    summary:
+      "Multiplexing, head-of-line blocking, QUIC over UDP and what it changes for API clients.",
     content: `# HTTP/2, HTTP/3 and Modern Transport
 
 - **HTTP/1.1**: one request per connection at a time; browsers open ~6.
@@ -684,7 +685,13 @@ export const mockActivity: ActivityEntry[] = [
     noteId: "n-go-concurrency",
     at: ago(0, 3),
   },
-  { kind: "linked", id: "a2", noteTitle: "Designing Go REST APIs", noteId: "n-go-http", at: ago(1, 2) },
+  {
+    kind: "linked",
+    id: "a2",
+    noteTitle: "Designing Go REST APIs",
+    noteId: "n-go-http",
+    at: ago(1, 2),
+  },
   {
     id: "a3",
     kind: "favorited",
@@ -692,7 +699,13 @@ export const mockActivity: ActivityEntry[] = [
     noteId: "n-transformers",
     at: ago(1, 9),
   },
-  { id: "a4", kind: "created", noteTitle: "Advanced TypeScript Types", noteId: "n-ts-types", at: ago(3) },
+  {
+    id: "a4",
+    kind: "created",
+    noteTitle: "Advanced TypeScript Types",
+    noteId: "n-ts-types",
+    at: ago(3),
+  },
   {
     id: "a5",
     kind: "deleted",
@@ -707,5 +720,11 @@ export const mockActivity: ActivityEntry[] = [
     noteId: "n-postgres-index",
     at: ago(7),
   },
-  { id: "a7", kind: "created", noteTitle: "Caching Layers & Invalidation", noteId: "n-caching", at: ago(11) },
+  {
+    id: "a7",
+    kind: "created",
+    noteTitle: "Caching Layers & Invalidation",
+    noteId: "n-caching",
+    at: ago(11),
+  },
 ];

@@ -11,8 +11,8 @@ import { mapFirebaseAuthError, missingFirebaseConfigKeys } from "@/lib/firebase"
 export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
-      { title: "Masuk — KnowledgeHub" },
-      { name: "description", content: "Masuk ke workspace KnowledgeHub dengan Firebase Auth." },
+      { title: "Masuk — Nexora" },
+      { name: "description", content: "Masuk ke workspace Nexora dengan Firebase Auth." },
     ],
   }),
   component: LoginPage,
@@ -109,7 +109,7 @@ function LoginPage() {
             <Sparkles className="size-5" />
           </div>
           <h1 className="mt-4 font-serif text-3xl font-semibold tracking-tight text-foreground">
-            Masuk ke KnowledgeHub
+            Masuk ke Nexora
           </h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
             Lanjutkan catatan, folder, dan graph pengetahuan Anda.

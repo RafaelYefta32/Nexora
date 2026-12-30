@@ -1,13 +1,5 @@
 import { mockActivity, mockFolders, mockNotes, mockTags } from "../mock-data";
-import type {
-  ActivityEntry,
-  Folder,
-  ID,
-  Note,
-  NoteInput,
-  NoteQuery,
-  Tag,
-} from "../types";
+import type { ActivityEntry, Folder, ID, Note, NoteInput, NoteQuery, Tag } from "../types";
 import { ApiError, delay } from "./client";
 
 /* ---------------------------------- state --------------------------------- */
@@ -208,7 +200,13 @@ export const mockApi = {
   listFolders: () => delay(folders.map((f) => ({ ...f }))),
 
   createFolder: (name: string, parentId: ID | null, color = "#6f8f7d") => {
-    const folder: Folder = { id: uid("f"), name: name.trim(), parentId, color, createdAt: nowIso() };
+    const folder: Folder = {
+      id: uid("f"),
+      name: name.trim(),
+      parentId,
+      color,
+      createdAt: nowIso(),
+    };
     folders = [...folders, folder];
     return delay({ ...folder });
   },
@@ -237,7 +235,8 @@ export const mockApi = {
 
   createTag: (name: string, color = "#8a8a8a") => {
     const clean = name.trim().toLowerCase().replace(/\s+/g, "-");
-    if (tags.some((t) => t.name === clean)) throw new ApiError("conflict", "Tag already exists", 409);
+    if (tags.some((t) => t.name === clean))
+      throw new ApiError("conflict", "Tag already exists", 409);
     const tag: Tag = { id: uid("t"), name: clean, color };
     tags = [...tags, tag];
     return delay({ ...tag });

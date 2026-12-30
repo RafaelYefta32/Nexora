@@ -1,5 +1,12 @@
 # Environment variables & secrets
 .env
+.env.*
+!.env.example
 backend/.env
+frontend/.env
 *serviceAccount*.json
 *firebase-adminsdk*.json
+
+# Vercel & build artifacts
+.vercel
+backend/*.exe
