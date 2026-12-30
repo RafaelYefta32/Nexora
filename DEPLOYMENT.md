@@ -1,7 +1,7 @@
 # Panduan Deploy Nexora ke Vercel (Frontend + Backend Go)
 
 Project ini terdiri dari 2 bagian dalam 1 repository (monorepo) yang sama-sama dideploy ke **Vercel**:
-1. **`backend`** — Go + Gin Serverless API (`backend/api/index.go` + `backend/vercel.json`)
+1. **`backend`** — Go + Gin API (`backend/main.go`, native Go runtime di Vercel)
 2. **`frontend`** — React + TanStack Start + Nitro (`frontend/vite.config.ts`)
 
 ---
